@@ -29,7 +29,7 @@ export async function loader({ request }: { request: Request }) {
     getMetrics(),
     getMetricsTrends(),
     isSiteAdmin ? listGrantedAdmins() : Promise.resolve([]),
-    // Only when Retrograde keeps the accounts itself (ADR-0029).
+    // Only when Retrograde keeps the accounts itself (ADR-0030).
     isSiteAdmin && passwordSignIn ? listAccounts() : Promise.resolve(undefined),
   ]);
 

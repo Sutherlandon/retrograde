@@ -1,5 +1,5 @@
 // app/server/password_hash.ts
-// Password hashing for built-in accounts (ADR-0029): scrypt from Node's own
+// Password hashing for built-in accounts (ADR-0030): scrypt from Node's own
 // crypto, so the image carries no native module. The cost parameters are
 // stored with each hash, so they can be raised later without a migration.
 import { randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";

@@ -13,7 +13,7 @@ interface AccountHubProps {
   /** HIDE_LOGOUT (ADR-0017): an SSO deployment that signs users straight back
    *  in hides logout, since the button would only bounce them. */
   hideLogout: boolean;
-  /** Offers a password change, where Retrograde keeps the accounts (ADR-0029). */
+  /** Offers a password change, where Retrograde keeps the accounts (ADR-0030). */
   passwordSignIn?: boolean;
   /** Restyles the account button for a page with its own palette. */
   buttonClassName?: string;

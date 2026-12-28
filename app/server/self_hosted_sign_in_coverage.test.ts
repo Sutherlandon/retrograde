@@ -24,7 +24,7 @@ const PUBLIC_ROUTES: Record<string, string> = {
   "routes/auth/login.ts": "starts sign-in",
   "routes/auth/callback.ts": "completes sign-in",
   "routes/auth/logout.ts": "ends a session",
-  "routes/auth/sign-in.tsx": "signs in with a built-in account; 404 with an identity provider (ADR-0029)",
+  "routes/auth/sign-in.tsx": "signs in with a built-in account; 404 with an identity provider (ADR-0030)",
   "routes/healthcheck.tsx": "load-balancer probe that returns only OK",
   "components/SiteLayout.tsx": "redirects every marketing page to the dashboard when SELF_HOSTED=true",
   "routes/site/about.tsx": "child of SiteLayout",

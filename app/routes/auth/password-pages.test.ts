@@ -1,5 +1,5 @@
 // AUTH-005 and AUTH-006: signing in with a built-in account and choosing a
-// password (ADR-0029), through the real session cookie.
+// password (ADR-0030), through the real session cookie.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const config = vi.hoisted(() => ({ passwordSignIn: true }));

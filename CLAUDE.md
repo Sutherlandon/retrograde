@@ -167,7 +167,7 @@ SITE_LOGO_LIGHT_URL=
 SITE_LOGO_DARK_URL=
 SITE_LOGO_ALT=
 
-# Self-hosted only (ADR-0029); the hosted service ignores them. APP_URL is the
+# Self-hosted only (ADR-0030); the hosted service ignores them. APP_URL is the
 # origin people open: https, or http on localhost, where the session cookie is
 # then not Secure. ADMIN_EMAIL is the first administrator, in place of
 # SITE_ADMIN_IDS. ADMIN_PASSWORD (12+ characters) turns on built-in accounts and
@@ -331,7 +331,7 @@ When adding a new route or model, add a corresponding `*.test.ts` file. Mock the
 
 ## Docker
 
-The image is for self-hosted instances only (ADR-0029); Vercel does not use it. It holds Node, the C libraries Node links to, and the app: no npm, shell or package manager.
+The image is for self-hosted instances only (ADR-0030); Vercel does not use it. It holds Node, the C libraries Node links to, and the app: no npm, shell or package manager.
 
 ```bash
 docker build -t retrograde:2.1.0 --build-arg VERSION=2.1.0 .

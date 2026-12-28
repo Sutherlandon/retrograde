@@ -1,6 +1,6 @@
 // app/routes/app/admin.accounts.ts
 // Adding people, resetting passwords and removing people, for built-in
-// accounts (ADMIN-006 to ADMIN-008, ADR-0029). Site admins only; 404 wherever
+// accounts (ADMIN-006 to ADMIN-008, ADR-0030). Site admins only; 404 wherever
 // an identity provider keeps the accounts.
 import { adminEmail, passwordSignIn } from "~/server/db_config";
 import { createAccount, getAccountEmail, normalizeEmail, removeAccount, resetPassword } from "~/server/local_accounts";

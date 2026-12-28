@@ -1,7 +1,7 @@
 // app/session.server.test.ts
 // SESSION_SECRET and whether the cookie is Secure are settled once in
 // db_config.ts (CLAUDE.md rule 5). It is Secure in production, except on a
-// self-hosted instance opened at http://localhost (ADR-0029).
+// self-hosted instance opened at http://localhost (ADR-0030).
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const config = vi.hoisted(() => ({ secure: false }));

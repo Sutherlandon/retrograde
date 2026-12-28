@@ -1,0 +1,51 @@
+{
+  "family": "retrograde",
+  "requiresCompatibilities": ["FARGATE"],
+  "networkMode": "awsvpc",
+  "cpu": "256",
+  "memory": "512",
+  "runtimePlatform": { "operatingSystemFamily": "LINUX", "cpuArchitecture": "X86_64" },
+  "executionRoleArn": "arn:aws:iam::ACCOUNT:role/ecsTaskExecutionRole",
+  "containerDefinitions": [
+    {
+      "name": "retrograde",
+      "image": "ACCOUNT.dkr.ecr.REGION.amazonaws.com/retrograde:VERSION",
+      "essential": true,
+      "portMappings": [{ "containerPort": 3000, "protocol": "tcp" }],
+      "environment": [
+        { "name": "APP_URL", "value": "https://retro.example.com" },
+        { "name": "ADMIN_EMAIL", "value": "you@example.com" },
+        { "name": "PG_HOST", "value": "DATABASE.REGION.rds.amazonaws.com" },
+        { "name": "PG_USER", "value": "retrograde" },
+        { "name": "PG_SCHEMA", "value": "retrograde" }
+      ],
+      "secrets": [
+        { "name": "PG_PASSWORD", "valueFrom": "SECRET_ARN:PG_PASSWORD::" },
+        { "name": "SESSION_SECRET", "valueFrom": "SECRET_ARN:SESSION_SECRET::" },
+        { "name": "ADMIN_PASSWORD", "valueFrom": "SECRET_ARN:ADMIN_PASSWORD::" }
+      ],
+      "healthCheck": {
+        "command": [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/healthcheck').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+        ],
+        "interval": 30,
+        "timeout": 5,
+        "retries": 3,
+        "startPeriod": 30
+      },
+      "readonlyRootFilesystem": true,
+      "linuxParameters": { "capabilities": { "drop": ["ALL"] } },
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/retrograde",
+          "awslogs-region": "REGION",
+          "awslogs-stream-prefix": "retrograde"
+        }
+      }
+    }
+  ]
+}

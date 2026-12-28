@@ -52,7 +52,7 @@ type Session = Awaited<ReturnType<typeof getSession>>;
 /**
  * The user a session belongs to. With built-in accounts the session also has to
  * match the account as it stands, so removing someone or resetting their
- * password signs them out at once (ADR-0029).
+ * password signs them out at once (ADR-0030).
  */
 async function findSessionUser(session: Session) {
   const userId = session.get("userId");

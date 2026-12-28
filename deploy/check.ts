@@ -6,6 +6,8 @@
 // 1. compose.yaml with its bundled database, from an empty folder.
 // 2. Two copies started at the same moment on an empty external database with
 //    a private certificate authority, on a network with no internet access.
+// 3. ecs-task-definition.json as ECS would run it, with nothing mounted, against
+//    a database named like one on Amazon RDS.
 //
 // Everything it creates is named retrograde-check-… and removed at the end.
 import { execFileSync } from "node:child_process";
@@ -65,26 +67,44 @@ function checkBundled(): void {
   client(network, "boardSurvived", [url], [`BOARD=${board}`]);
 }
 
-// A company's database: its certificate comes from the company's own authority.
-const DATABASE_SETUP = `
+// A database whose certificate comes from an authority of its own.
+const databaseSetup = (host: string) => `
 cd /tmp
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=Check CA" -keyout ca.key -out ca.pem
-openssl req -newkey rsa:2048 -nodes -subj /CN=db.corp -keyout db.key -out db.csr
-printf 'subjectAltName=DNS:db.corp' > san
+openssl req -newkey rsa:2048 -nodes -subj /CN=${host} -keyout db.key -out db.csr
+printf 'subjectAltName=DNS:${host}' > san
 openssl x509 -req -in db.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 2 -extfile san -out db.pem
 chown postgres db.key
 exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tmp/db.pem -c ssl_key_file=/tmp/db.key`;
 
-function waitForDatabase(container: string): void {
-  for (let attempt = 0; attempt < 60; attempt++) {
+function waitFor(what: string, attempt: () => void): void {
+  for (let tries = 0; tries < 60; tries++) {
     try {
-      docker("exec", container, "pg_isready", "-h", "127.0.0.1", "-U", "corp");
+      attempt();
       return;
     } catch {
       execFileSync("sleep", ["0.5"]);
     }
   }
-  throw new Error("the external database did not start");
+  throw new Error(`gave up waiting for ${what}`);
+}
+
+function waitForDatabase(container: string): void {
+  waitFor("the external database", () => docker("exec", container, "pg_isready", "-h", "127.0.0.1", "-U", "corp"));
+}
+
+const sql = (container: string, user: string, ...statements: string[]): string =>
+  docker("exec", container, "psql", "-qU", user, "-d", "postgres", ...statements.flatMap((statement) => ["-c", statement]));
+
+/** Starts a database reachable as `host`, and returns its certificate authority. */
+function startDatabase(container: string, network: string, host: string): string {
+  docker(
+    "run", "-d", "--name", container, "--network", network, "--network-alias", host,
+    "-e", "POSTGRES_USER=corp", "-e", "POSTGRES_PASSWORD=corp-password",
+    "--entrypoint", "/bin/sh", "postgres:17", "-ec", databaseSetup(host)
+  );
+  waitForDatabase(container);
+  return docker("exec", container, "cat", "/tmp/ca.pem");
 }
 
 function checkExternal(): void {
@@ -92,19 +112,10 @@ function checkExternal(): void {
   const network = `${NAME}-offline`;
   const database = `${NAME}-db`;
   docker("network", "create", "--internal", network);
-  docker(
-    "run", "-d", "--name", database, "--network", network, "--network-alias", "db.corp",
-    "-e", "POSTGRES_USER=corp", "-e", "POSTGRES_PASSWORD=corp-password",
-    "--entrypoint", "/bin/sh", "postgres:17", "-ec", DATABASE_SETUP
-  );
-  waitForDatabase(database);
-  writeFileSync(join(folder, "certs/company-ca.pem"), docker("exec", database, "cat", "/tmp/ca.pem"));
+  writeFileSync(join(folder, "certs/company-ca.pem"), startDatabase(database, network, "db.corp"));
   // What a database administrator would hand over: an ordinary login that owns
   // one empty database, not a superuser.
-  docker(
-    "exec", database, "psql", "-qU", "corp", "-c", "CREATE ROLE retro LOGIN PASSWORD 'retro-password'",
-    "-c", "CREATE DATABASE retro OWNER retro"
-  );
+  sql(database, "corp", "CREATE ROLE retro LOGIN PASSWORD 'retro-password'", "CREATE DATABASE retro OWNER retro");
 
   const url = "postgresql://retro:retro-password@db.corp:5432/retro?sslrootcert=/certs/company-ca.pem";
   writeSettings((env) =>
@@ -129,6 +140,66 @@ function checkExternal(): void {
   client(network, "lockout", urls);
 }
 
+const RDS_HOST = "retro.abc123.us-west-2.rds.amazonaws.com";
+const ECS_SECRETS: Record<string, string> = {
+  PG_PASSWORD: "rds/p@ss word",
+  SESSION_SECRET: "check-session-secret-check-session-secret",
+  ADMIN_PASSWORD: "check-admin-password",
+};
+
+/** The settings in ecs-task-definition.json, filled in the way INSTALL.md says to. */
+function ecsSettings(container: { environment: Setting[]; secrets: Setting[] }): string {
+  const changed: Record<string, string> = { PG_HOST: RDS_HOST, ADMIN_EMAIL: ADMIN };
+  const plain = container.environment.map(({ name, value }) => `${name}=${changed[name] ?? value}\n`);
+  const secret = container.secrets.map(({ name }) => `${name}=${ECS_SECRETS[name]}\n`);
+  return [...plain, ...secret].join("") + LOGO_ENV;
+}
+type Setting = { name: string; value?: string };
+
+function checkEcs(): void {
+  step("3. ecs-task-definition.json as ECS runs it: nothing mounted, its CPU and memory limits, an RDS address");
+  const task = JSON.parse(readFileSync(join(HERE, "ecs-task-definition.json"), "utf8"));
+  const [container] = task.containerDefinitions;
+  const network = `${NAME}-offline`;
+  const database = `${NAME}-rds`;
+  const authority = startDatabase(database, network, RDS_HOST);
+  // RDS gives its customers an administrator who is not a superuser, so the
+  // statements in INSTALL.md run as one here.
+  sql(database, "corp", "CREATE ROLE rds_admin LOGIN CREATEROLE CREATEDB");
+  sql(
+    database, "rds_admin", `CREATE ROLE retrograde LOGIN PASSWORD '${ECS_SECRETS.PG_PASSWORD}'`,
+    "GRANT retrograde TO CURRENT_USER", "CREATE DATABASE retrograde OWNER retrograde"
+  );
+  writeFileSync(join(folder, ".env"), ecsSettings(container));
+
+  const limits = ["--cpus", String(task.cpu / 1024), "--memory", `${task.memory}m`, "--read-only", "--cap-drop", "ALL"];
+  const start = (name: string, image: string) =>
+    docker("run", "-d", "--name", name, "--network", network, "--env-file", ".env", ...limits, image);
+
+  // The image as shipped must refuse this impostor, which Amazon did not sign.
+  start(`${NAME}-refused`, IMAGE);
+  docker("wait", `${NAME}-refused`);
+  const log = execFileSync("sh", ["-c", `docker logs ${NAME}-refused 2>&1`], { encoding: "utf8" });
+  if (!/could not connect to the database[\s\S]*(SELF_SIGNED_CERT|UNABLE_TO_VERIFY|UNABLE_TO_GET_ISSUER)/.test(log)) {
+    throw new Error(`expected the certificate to be refused:\n${log}`);
+  }
+  console.log("  ok  a database that only claims to be on RDS is refused");
+
+  // Then the same image with this check's authority in place of Amazon's, and
+  // the logo added the way INSTALL.md shows.
+  writeFileSync(join(folder, "rds-ca.pem"), authority);
+  writeFileSync(
+    join(folder, "Dockerfile"),
+    `FROM ${IMAGE}\nCOPY branding/check-logo.svg /branding/\nCOPY rds-ca.pem /app/deploy/rds-ca.pem\n`
+  );
+  docker("build", "-q", "-t", `${NAME}-ecs`, ".");
+  start(`${NAME}-task`, `${NAME}-ecs`);
+  const [, ...healthCommand] = container.healthCheck.command;
+  waitFor("the ECS health check", () => docker("exec", `${NAME}-task`, ...healthCommand));
+  console.log("  ok  it starts within the task's limits, and the task's own health check passes");
+  client(network, "firstVisit", [`http://${NAME}-task:3000`]);
+}
+
 function waitUntilHealthy(containers: string[]): void {
   const state = () => docker("inspect", "-f", "{{.State.Status}}/{{.State.Health.Status}}", ...containers).trim().split("\n");
   for (let attempt = 0; attempt < 60; attempt++) {
@@ -148,6 +219,8 @@ function cleanUp(): void {
   };
   quietly(() => compose("--profile", "bundled-database", "down", "-v"));
   quietly(() => docker("rm", "-fv", `${NAME}-a`, `${NAME}-b`, `${NAME}-db`));
+  quietly(() => docker("rm", "-fv", `${NAME}-rds`, `${NAME}-refused`, `${NAME}-task`));
+  quietly(() => docker("rmi", `${NAME}-ecs`));
   quietly(() => docker("network", "rm", `${NAME}-offline`));
   rmSync(folder, { recursive: true, force: true });
 }
@@ -159,6 +232,7 @@ try {
   writeFileSync(join(folder, "branding/check-logo.svg"), LOGO);
   checkBundled();
   checkExternal();
+  checkEcs();
   console.log("\nEverything passed.");
 } catch (error) {
   const { stderr, stdout } = error as { stderr?: string; stdout?: string };

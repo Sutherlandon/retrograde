@@ -5,9 +5,9 @@
 //   npm run docker:bundle              (linux/amd64, what most servers run)
 //   npm run docker:bundle -- arm64
 //
-// dist/retrograde-<version>-<arch>.tar.gz holds the image, compose.yaml, the
-// install guide, a software bill of materials, a vulnerability report and
-// checksums. Nothing is uploaded anywhere.
+// dist/retrograde-<version>-<arch>.tar.gz holds the image, compose.yaml, an
+// ECS task definition, the install guide, a software bill of materials, a
+// vulnerability report and checksums. Nothing is uploaded anywhere.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -65,7 +65,7 @@ const findings = readFileSync(report, "utf8").trim() || "No known vulnerabilitie
 writeFileSync(report, `retrograde:${version} linux/${arch}, scanned with Trivy on ${new Date().toISOString().slice(0, 10)}\n\n${findings}\n`);
 scan("cyclonedx", "sbom.cdx.json");
 
-for (const file of ["compose.yaml", "INSTALL.md"]) copyFileSync(join(REPO, "deploy", file), join(folder, file));
+for (const file of ["compose.yaml", "ecs-task-definition.json", "INSTALL.md"]) copyFileSync(join(REPO, "deploy", file), join(folder, file));
 writeFileSync(join(folder, "SHA256SUMS"), checksums());
 
 run("tar", "-czf", join(DIST, `${name}.tar.gz`), "-C", DIST, name);

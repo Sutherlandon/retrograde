@@ -1,12 +1,20 @@
 // app/server/db_config.self_hosted.test.ts
-// The settings that make a self-hosted install one step (ADR-0029): how people
+// The settings that make a self-hosted install one step (ADR-0030): how people
 // sign in, who the first administrator is, and the address the instance is
 // opened at. The hosted service must read none of them.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
+const connectionStrings = vi.hoisted((): string[] => []);
 vi.mock("pg", async () => {
   const { EventEmitter } = await vi.importActual<typeof import("node:events")>("node:events");
-  return { Pool: class extends EventEmitter {} };
+  return {
+    Pool: class extends EventEmitter {
+      constructor(config: { connectionString: string }) {
+        super();
+        connectionStrings.push(config.connectionString);
+      }
+    },
+  };
 });
 vi.mock("./db_init", () => ({ initializeDatabase: async () => {} }));
 
@@ -37,6 +45,7 @@ const HOSTED = {
 };
 
 beforeEach(() => {
+  connectionStrings.length = 0;
   vi.resetModules();
   vi.restoreAllMocks();
   vi.spyOn(console, "log").mockImplementation(() => {});
@@ -178,7 +187,27 @@ describe("site logo", () => {
   });
 });
 
+describe("an Amazon RDS database", () => {
+  const RDS = "retro.abc123.us-west-2.rds.amazonaws.com";
+
+  it("is trusted from DATABASE_URL or the PG_* parts, with nothing to mount", async () => {
+    await load({ ...BUILT_IN, DATABASE_URL: `postgresql://u:p@${RDS}/retro` });
+    vi.resetModules();
+    delete process.env.DATABASE_URL;
+    await load({ PG_HOST: RDS, PG_USER: "u", PG_PASSWORD: "p", PG_SCHEMA: "retro" });
+    expect(connectionStrings).toHaveLength(2);
+    expect(connectionStrings[0]).toMatch(/\?sslrootcert=.*rds-ca\.pem$/);
+    expect(connectionStrings[1]).toBe(connectionStrings[0]);
+  });
+});
+
 describe("the hosted service", () => {
+  it("connects with the string it was given, even to RDS", async () => {
+    const url = "postgresql://u:p@retro.abc123.us-west-2.rds.amazonaws.com/retro";
+    await load({ ...HOSTED, DATABASE_URL: url });
+    expect(connectionStrings).toEqual([url]);
+  });
+
   it("ignores every setting above", async () => {
     const config = await load({ ...HOSTED, ...BUILT_IN, APP_URL: "http://localhost:3000", ADMIN_PASSWORD: "x" });
     expect(config.passwordSignIn).toBe(false);

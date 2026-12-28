@@ -122,7 +122,7 @@ describe("admin dashboard loader — granted admin", () => {
   });
 });
 
-describe("admin dashboard loader — built-in accounts (ADR-0029)", () => {
+describe("admin dashboard loader — built-in accounts (ADR-0030)", () => {
   it("lists the people who can sign in for a site admin, and for nobody else", async () => {
     mode.passwordSignIn = true;
     const { loader } = await import("./admin.dashboard");

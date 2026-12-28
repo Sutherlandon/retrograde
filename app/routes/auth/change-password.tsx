@@ -1,5 +1,5 @@
 // app/routes/auth/change-password.tsx
-// Choosing a new password for a built-in account (AUTH-006, ADR-0029): after
+// Choosing a new password for a built-in account (AUTH-006, ADR-0030): after
 // signing in with a temporary one, or from the account menu, where the current
 // password is asked for again.
 import { Form, redirect, useActionData, useLoaderData } from "react-router";

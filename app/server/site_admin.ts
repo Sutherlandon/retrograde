@@ -1,6 +1,6 @@
 // app/server/site_admin.ts
 // Who the site admins are: the accounts the environment names, through
-// SITE_ADMIN_IDS or, on a self-hosted instance, ADMIN_EMAIL (ADR-0029). The
+// SITE_ADMIN_IDS or, on a self-hosted instance, ADMIN_EMAIL (ADR-0030). The
 // admins they grant in the app live in admin_model.ts.
 import { adminEmail, pool, selfHosted, siteAdminIds } from "./db_config";
 

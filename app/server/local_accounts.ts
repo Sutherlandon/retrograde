@@ -1,6 +1,6 @@
 // app/server/local_accounts.ts
 // Built-in accounts for a self-hosted instance with no identity provider
-// (ADR-0029): signing in, changing a password, and the administrator's list of
+// (ADR-0030): signing in, changing a password, and the administrator's list of
 // people. The table and the first administrator come from
 // local_accounts_schema.ts.
 import { pool } from "./db_config";

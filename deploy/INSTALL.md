@@ -2,7 +2,7 @@
 
 Retrograde runs as one container next to a PostgreSQL database. Every setting is an environment variable. Nothing is built, and no file inside the image is edited.
 
-You need Docker with Compose 2.30 or later (`docker compose version`).
+You need Docker with Compose 2.30 or later (`docker compose version`). On Amazon ECS, go to [section 7](#7-amazon-ecs-and-rds).
 
 ## 1. Load the image
 
@@ -40,6 +40,7 @@ DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE
 
 - Give it an empty database (PostgreSQL 13 or later) and a login that owns it. Retrograde creates and upgrades its own tables when it starts.
 - The connection always uses TLS and the server's certificate is checked. If your company signs its own certificates, put the authority's certificate in `certs/` and add `?sslrootcert=/certs/your-ca.pem` to the URL. `?sslmode=no-verify` encrypts without checking.
+- Amazon RDS and Aurora need nothing extra: Retrograde comes with the certificates of Amazon's own authority.
 - Percent-encode special characters in the password, for example `%40` for `@`.
 
 ### Your address
@@ -105,3 +106,54 @@ Choose before people start using it. Accounts do not carry over between the two,
 - **Upgrades:** back up, load the new image, change `RETROGRADE_VERSION` in `.env`, and run `docker compose up -d`.
 - **More than one copy:** any number can share one database and the same `.env`, behind a load balancer. Sessions work on all of them.
 - **Kubernetes or plain Docker:** `docker run --env-file .env -p 3000:3000 -v ./branding:/branding:ro retrograde:2.1.0` is all Compose does, once `DATABASE_URL` is your own.
+
+## 7. Amazon ECS and RDS
+
+ECS runs the image directly. You do not use `compose.yaml` or `.env`, and you do not need Docker inside a container: the settings go in the task definition, and `ecs-task-definition.json` is one to start from, for Fargate.
+
+**Image.** ECS pulls from a registry, so put the image in a private repository in your own account (Amazon ECR), from any machine with Docker and the AWS CLI:
+
+```bash
+aws ecr create-repository --repository-name retrograde
+aws ecr get-login-password | docker login --username AWS --password-stdin ACCOUNT.dkr.ecr.REGION.amazonaws.com
+docker load -i retrograde-2.1.0-amd64.image.tar
+docker tag retrograde:2.1.0 ACCOUNT.dkr.ecr.REGION.amazonaws.com/retrograde:2.1.0
+docker push ACCOUNT.dkr.ecr.REGION.amazonaws.com/retrograde:2.1.0
+```
+
+The task definition is for the `amd64` file. For Graviton, use the `arm64` file and set `cpuArchitecture` to `ARM64`.
+
+**Database.** Sign in to RDS as its administrator and make Retrograde a login and a database of its own:
+
+```sql
+CREATE ROLE retrograde LOGIN PASSWORD 'a long random password';
+GRANT retrograde TO CURRENT_USER;
+CREATE DATABASE retrograde OWNER retrograde;
+```
+
+Do not give Retrograde the administrator password that RDS manages. RDS changes it every seven days by default, and a running task keeps the old one.
+
+**Secrets.** In Secrets Manager, create one secret with three keys: `PG_PASSWORD`, `SESSION_SECRET` and `ADMIN_PASSWORD`. `docker run --rm retrograde:2.1.0 init you@example.com` prints generated values for the last two. The task's execution role needs `AmazonECSTaskExecutionRolePolicy` and `secretsmanager:GetSecretValue` on that secret. After you change a secret, choose **Force new deployment** on the service.
+
+**Task.** In `ecs-task-definition.json`, replace `ACCOUNT`, `REGION`, `VERSION`, `SECRET_ARN` (the secret's full ARN), the role and the values under `environment`. For single sign-on, delete `ADMIN_PASSWORD` and add the `OAUTH_…` settings from section 3. Then:
+
+```bash
+aws logs create-log-group --log-group-name /ecs/retrograde
+aws ecs register-task-definition --cli-input-json file://ecs-task-definition.json
+```
+
+**Service.** Create a service from it behind an Application Load Balancer that has your HTTPS certificate:
+
+- Target group: type `ip`, HTTP, port 3000, health check path `/healthcheck`.
+- Security groups: the load balancer reaches the task on 3000, and the task reaches RDS on 5432.
+- The task must be able to reach ECR, Secrets Manager and CloudWatch Logs, through a NAT gateway or VPC endpoints. With single sign-on it must also reach your identity provider.
+- Any number of tasks can run at once. No sticky sessions are needed.
+
+**Logo.** Set `SITE_LOGO_LIGHT_URL` to an `https://` address your people's browsers can open, or build the file into your copy of the image and use `/branding/logo.svg`:
+
+```dockerfile
+FROM retrograde:2.1.0
+COPY logo.svg /branding/
+```
+
+If a task stops, its log in `/ecs/retrograde` ends with the same `FATAL:` line as in section 4.

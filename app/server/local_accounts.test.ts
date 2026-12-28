@@ -1,4 +1,4 @@
-// The rules of built-in accounts (ADR-0029) with the database mocked. The SQL
+// The rules of built-in accounts (ADR-0030) with the database mocked. The SQL
 // itself runs against a real Postgres in deploy/check.ts.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { hashPassword, verifyPassword } from "./password_hash";

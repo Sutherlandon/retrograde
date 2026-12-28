@@ -191,7 +191,7 @@ describe("GET /auth/callback", () => {
     expect(res.headers.get("Location")).toBe("/app/dashboard");
   });
 
-  // ADR-0029: the operator has no other way to learn the id that
+  // ADR-0030: the operator has no other way to learn the id that
   // SITE_ADMIN_IDS wants when a provider never marks addresses verified.
   it("logs the account id when ADMIN_EMAIL signs in with an unverified address", async () => {
     Object.assign(deployment, { selfHosted: true, adminEmail: "test@example.com" });
@@ -208,7 +208,7 @@ describe("GET /auth/callback", () => {
     expect(warn.mock.calls[0][0]).toContain("SITE_ADMIN_IDS");
   });
 
-  it("does not exist with built-in accounts (ADR-0029)", async () => {
+  it("does not exist with built-in accounts (ADR-0030)", async () => {
     deployment.passwordSignIn = true;
     const { loader } = await import("./callback");
     const result = loader({ request: new Request("http://localhost:3000/auth/callback?code=c&state=s") });

@@ -1,5 +1,5 @@
 // app/routes/auth/sign-in.tsx
-// Signing in with a built-in account (AUTH-005, ADR-0029). 404 wherever people
+// Signing in with a built-in account (AUTH-005, ADR-0030). 404 wherever people
 // sign in through an identity provider, the hosted service included.
 import { Form, redirect, useActionData, useLoaderData } from "react-router";
 import AuthCard, { AuthField } from "~/components/AuthCard";

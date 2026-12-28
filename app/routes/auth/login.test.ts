@@ -74,7 +74,7 @@ describe("GET /auth/login", () => {
   });
 });
 
-describe("GET /auth/login with built-in accounts (ADR-0029)", () => {
+describe("GET /auth/login with built-in accounts (ADR-0030)", () => {
   it("sends people to the sign-in page, and back to where they were going", async () => {
     mode.passwordSignIn = true;
     const { loader } = await import("./login");

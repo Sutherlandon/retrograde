@@ -1,6 +1,6 @@
 // app/components/ManageAccounts.tsx
 // The administrator's list of people on an instance that keeps its own
-// accounts (ADR-0029). A temporary password is shown once, after adding someone
+// accounts (ADR-0030). A temporary password is shown once, after adding someone
 // or resetting theirs: there is no mail server to send it through.
 import { useEffect, useRef } from "react";
 import { useFetcher } from "react-router";

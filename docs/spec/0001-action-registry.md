@@ -109,7 +109,7 @@ Boards created via SITE-003 are tier 1 and crewless, so they are subject to the 
 | AUTH-001 | Log in via OAuth                                          | Anyone         | `routes/auth/login.ts`       | —; a link from under a board (`ref=keep-notice` or `ref=claim-reminder`) records `keep_click` or `claim_reminder_click` in `events` first (BRD-021, ADR-0026) | Verified |
 | AUTH-002 | OAuth callback; create/refresh user; ensure personal crew | Anyone         | `routes/auth/callback.ts`    | state param | Verified |
 | AUTH-003 | Log out                                                   | Session holder | `routes/auth/logout.ts`      | —; redirects to `OAUTH_LOGOUT_REDIRECT_URL` (default `/`); the logout control is hidden when `HIDE_LOGOUT=true` (ADR-0017) | Verified |
-| AUTH-005 | Sign in with a built-in account                           | Anyone with one | `routes/auth/sign-in.tsx`   | 404 unless a self-hosted instance keeps its own accounts (ADR-0029); scrypt; 5 wrong tries lock the account for 5 minutes; a temporary password only opens AUTH-006 | Verified |
+| AUTH-005 | Sign in with a built-in account                           | Anyone with one | `routes/auth/sign-in.tsx`   | 404 unless a self-hosted instance keeps its own accounts (ADR-0030); scrypt; 5 wrong tries lock the account for 5 minutes; a temporary password only opens AUTH-006 | Verified |
 | AUTH-006 | Choose a new password                                     | Built-in account | `routes/auth/change-password.tsx` | 404 as AUTH-005; the temporary password just used, or the current one asked for again; signs out the account's other sessions | Verified |
 | AUTH-004 | Get an anonymous user record on first board visit         | Anyone         | `components/BoardLayout.tsx` | —; never on a self-hosted instance, which sends the visitor to sign in instead (ADR-0021) | Verified |
 
@@ -248,7 +248,7 @@ Creating a crew is the gate; **staying subscribed is what keeps it working**. Ev
 
 ## ADMIN
 
-Two distinct admin kinds. Site admins come from the `SITE_ADMIN_IDS` env var, or `ADMIN_EMAIL` on a self-hosted instance (ADR-0029), and cannot be created or removed in the app. Granted admins live in `admin_users` and are what the UI manages.
+Two distinct admin kinds. Site admins come from the `SITE_ADMIN_IDS` env var, or `ADMIN_EMAIL` on a self-hosted instance (ADR-0030), and cannot be created or removed in the app. Granted admins live in `admin_users` and are what the UI manages.
 
 | ID        | Action                   | Who                   | Code path             | Guard                       | Status   |
 | --------- | ------------------------ | --------------------- | --------------------- | --------------------------- | -------- |
@@ -257,7 +257,7 @@ Two distinct admin kinds. Site admins come from the `SITE_ADMIN_IDS` env var, or
 | ADMIN-003 | List granted admins      | Site admin            | `admin.admins.ts`     | `requireSiteAdmin`          | Verified |
 | ADMIN-004 | Grant admin to a user    | Site admin            | `admin.admins.ts`     | `requireSiteAdmin`          | Verified |
 | ADMIN-005 | Revoke a granted admin   | Site admin            | `admin.admins.ts`     | `requireSiteAdmin`          | Verified |
-| ADMIN-006 | Add a built-in account   | Site admin            | `admin.accounts.ts`   | 404 unless the instance keeps its own accounts (ADR-0029); `requireSiteAdmin` | Verified |
+| ADMIN-006 | Add a built-in account   | Site admin            | `admin.accounts.ts`   | 404 unless the instance keeps its own accounts (ADR-0030); `requireSiteAdmin` | Verified |
 | ADMIN-007 | Reset someone's password | Site admin            | `admin.accounts.ts`   | as ADMIN-006; never one's own | Verified |
 | ADMIN-008 | Remove a built-in account | Site admin           | `admin.accounts.ts`   | as ADMIN-006; never the `ADMIN_EMAIL` account | Verified |
 

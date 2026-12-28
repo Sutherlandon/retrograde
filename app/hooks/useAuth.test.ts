@@ -522,7 +522,7 @@ describe("self-hosted instance: no guests (ADR-0021)", () => {
   });
 });
 
-// ADR-0029: with built-in accounts a session is only as good as the account
+// ADR-0030: with built-in accounts a session is only as good as the account
 // behind it, on every path that reads one.
 describe("built-in accounts", () => {
   const request = () => new Request("http://localhost:3000/app/dashboard");

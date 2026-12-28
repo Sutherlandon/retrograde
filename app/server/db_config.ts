@@ -4,6 +4,7 @@
 // that is missing, or any variable set to something malformed, exits the
 // process with a FATAL message naming it — in every environment.
 import { Pool } from "pg";
+import { trustAmazonRds } from "./rds_trust";
 
 function fatal(message: string): never {
   console.error(`FATAL: ${message}`);
@@ -54,6 +55,12 @@ function parseNodeEnv(): string {
 export const nodeEnv = parseNodeEnv();
 export const isProduction = nodeEnv === "production";
 
+// Deployment mode (ADR-0016). Unset or "false" is the hosted service, where
+// the paid tier is bought through Stripe. "true" is a self-hosted instance,
+// licensed outside Stripe: every account is tier 3, billing does not exist,
+// and the dashboard is home with no marketing site (ADR-0017).
+export const selfHosted = parseBooleanEnv("SELF_HOSTED");
+
 // Database: DATABASE_URL, or all four PG_* variables — never both, never part.
 const PG_PART_VARS = ["PG_HOST", "PG_USER", "PG_PASSWORD", "PG_SCHEMA"];
 
@@ -83,7 +90,8 @@ function databaseConnectionString(): string {
   return `postgresql://${encodeURIComponent(user)}:${encodeURIComponent(password)}@${host}/${database}`;
 }
 
-const connectionString = databaseConnectionString();
+// The hosted service is not on RDS, and its connection string stays as given.
+const connectionString = selfHosted ? trustAmazonRds(databaseConnectionString()) : databaseConnectionString();
 
 // TLS to the database everywhere except local development, with the server's
 // certificate verified (ADR-0018). pg applies SSL parameters from the
@@ -171,12 +179,6 @@ export const pool: Pick<Pool, "query" | "connect"> = {
 // Signs the session cookie. Changing it signs everyone out.
 export const sessionSecret = requireEnv("SESSION_SECRET");
 
-// Deployment mode (ADR-0016). Unset or "false" is the hosted service, where
-// the paid tier is bought through Stripe. "true" is a self-hosted instance,
-// licensed outside Stripe: every account is tier 3, billing does not exist,
-// and the dashboard is home with no marketing site (ADR-0017).
-export const selfHosted = parseBooleanEnv("SELF_HOSTED");
-
 // A self-hosted instance with Stripe configured is contradictory, and the
 // likeliest way to get there is SELF_HOSTED set on the hosted deployment by
 // mistake — which would hand every account the paid tier for free. Refuse.
@@ -227,7 +229,7 @@ export const cronSecret: string | null = selfHosted ? null : requireEnv("CRON_SE
 
 // Settings that let an operator set up a self-hosted instance without an
 // identity provider, or without knowing anyone's OAuth `sub` in advance
-// (ADR-0029). The hosted service never reads them.
+// (ADR-0030). The hosted service never reads them.
 
 // The address people open, e.g. https://retro.example.com. Plain http is for
 // trying Retrograde on your own machine: anywhere else it would send passwords
@@ -268,7 +270,7 @@ export const adminEmail = parseAdminEmail();
 
 // How people sign in. An identity provider when any OAUTH_* endpoint or client
 // setting is present; otherwise, on a self-hosted instance, accounts Retrograde
-// keeps itself, which ADMIN_PASSWORD turns on (ADR-0029).
+// keeps itself, which ADMIN_PASSWORD turns on (ADR-0030).
 const OAUTH_PROVIDER_VARS = [
   "OAUTH_CLIENT_ID",
   "OAUTH_CLIENT_SECRET",
@@ -408,7 +410,7 @@ export interface SiteLogo {
 
 // An optional deployment logo shown beside the Retrograde mark: an image and
 // the alt text a screen reader says. A second image for the dark theme is
-// optional; without one the first is shown on both (ADR-0029).
+// optional; without one the first is shown on both (ADR-0030).
 function parseSiteLogo(): SiteLogo | null {
   const light = process.env.SITE_LOGO_LIGHT_URL;
   const dark = process.env.SITE_LOGO_DARK_URL;
@@ -434,7 +436,7 @@ export interface HostingConfig {
   selfHosted: boolean;
   hideLogout: boolean;
   siteLogo: SiteLogo | null;
-  /** Present when people sign in with accounts Retrograde keeps itself (ADR-0029). */
+  /** Present when people sign in with accounts Retrograde keeps itself (ADR-0030). */
   passwordSignIn?: true;
 }
 

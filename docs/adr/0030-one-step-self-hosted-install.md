@@ -1,4 +1,4 @@
-# ADR-0029: A self-hosted install is one image and one settings file
+# ADR-0030: A self-hosted install is one image and one settings file
 
 ## Status
 
@@ -47,6 +47,10 @@ No npm, shell or package manager. It runs as a numbered non-root user on a read-
 
 A self-hosted instance takes a Postgres advisory lock for the schema transaction. The hosted service does not, so its cold starts are untouched.
 
+### 7. Amazon RDS is trusted without setup
+
+RDS signs its certificates with authorities that only Amazon uses, so a verified connection fails until a certificate file is supplied, and a container on Fargate has no simple way to be given a file. A self-hosted instance carries Amazon's public certificates (`deploy/rds-ca.pem`, GovCloud included) and uses them only when the database host ends in `.rds.amazonaws.com` and the operator has named no authority. RDS Proxy is left alone: it has an ordinary public certificate. `deploy/ecs-task-definition.json` is a starting point for ECS, and `npm run docker:check` runs the image the way it says.
+
 ## Consequences
 
 **Positive**
@@ -58,6 +62,7 @@ A self-hosted instance takes a Postgres advisory lock for the schema transaction
 - Built-in accounts and an identity provider's accounts are separate people. Switching an instance over later does not carry boards across.
 - Removing someone revokes their personal crew's API key, but not keys on named crews they own.
 - There is one administrator of people, the `ADMIN_EMAIL` account. Granted admins see metrics only.
+- `deploy/rds-ca.pem` has to be refreshed when Amazon adds a Region or an authority. Until then, a database there needs `sslrootcert`.
 - With no shell in the image, `docker exec … sh` does not work.
 
 ## Alternatives Considered
@@ -66,8 +71,9 @@ A self-hosted instance takes a Postgres advisory lock for the schema transaction
 2. **Make whoever signs in first the administrator.** Rejected: on a network it is a race anyone can win.
 3. **Allow an unencrypted database connection on a private network.** Rejected: ADR-0018 decided it. The bundled database makes its own certificate instead.
 4. **A minimal third-party base image.** Not adopted: removing packages from the official Node image gets the same scan result with no new supplier.
+5. **`NODE_EXTRA_CA_CERTS` in the image for the RDS certificates.** One line, but it would trust Amazon's database authorities for the identity provider too, and take the variable away from operators who need it for their own.
 
 ## References
 
-- `app/server/db_config.ts`, `app/server/local_accounts.ts`, `app/server/local_accounts_schema.ts`, `app/server/site_admin.ts`, `app/routes/auth/sign-in.tsx`, `app/routes/auth/change-password.tsx`, `app/routes/app/admin.accounts.ts`, `Dockerfile`, `deploy/`.
+- `app/server/db_config.ts`, `app/server/rds_trust.ts`, `app/server/local_accounts.ts`, `app/server/local_accounts_schema.ts`, `app/server/site_admin.ts`, `app/routes/auth/sign-in.tsx`, `app/routes/auth/change-password.tsx`, `app/routes/app/admin.accounts.ts`, `Dockerfile`, `deploy/`.
 - `docs/spec/0001-action-registry.md`: AUTH-005, AUTH-006, ADMIN-006 to ADMIN-008.

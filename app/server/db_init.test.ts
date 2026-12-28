@@ -210,7 +210,7 @@ describe("initializeDatabase", () => {
     expect(schemaConnect.released).toEqual([undefined]);
   });
 
-  // ADR-0029: the hosted database never gets the built-in accounts table, and
+  // ADR-0030: the hosted database never gets the built-in accounts table, and
   // its build takes no lock.
   it("adds nothing for built-in accounts on the hosted service", async () => {
     await runInit();

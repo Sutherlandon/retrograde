@@ -587,7 +587,7 @@ async function createSchema(client: PoolClient): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_events_action_created ON events(action_id, created_at);
   `);
 
-  // 35 Built-in accounts, on a self-hosted instance only (ADR-0029). The table
+  // 35 Built-in accounts, on a self-hosted instance only (ADR-0030). The table
   //    exists there even with an identity provider, so switching needs no step.
   if (selfHosted) {
     await createLocalAccountsTable(client);

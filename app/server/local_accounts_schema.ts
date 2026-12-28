@@ -1,5 +1,5 @@
 // app/server/local_accounts_schema.ts
-// The parts of the schema build only a self-hosted instance runs (ADR-0029).
+// The parts of the schema build only a self-hosted instance runs (ADR-0030).
 // db_init.ts calls both inside its transaction; the hosted database never gets
 // the table.
 import { randomUUID } from "node:crypto";

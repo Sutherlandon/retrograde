@@ -125,7 +125,7 @@ describe("AccountHub", () => {
     expect(screen.getByLabelText("Elsewhere")).toHaveFocus();
   });
 
-  it("offers a password change only where Retrograde keeps the accounts (ADR-0029)", () => {
+  it("offers a password change only where Retrograde keeps the accounts (ADR-0030)", () => {
     const { rerender } = render(<AccountHub user={user} hideLogout={false} />);
     expect(screen.queryByText("Change password")).toBeNull();
     rerender(<AccountHub user={user} hideLogout={false} passwordSignIn />);

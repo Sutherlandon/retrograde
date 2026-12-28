@@ -26,7 +26,7 @@ export async function loader({ request }: { request: Request }) {
     });
   }
 
-  // Built-in accounts have their own sign-in page (ADR-0029).
+  // Built-in accounts have their own sign-in page (ADR-0030).
   if (passwordSignIn) {
     return redirect(`/auth/sign-in${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`);
   }

@@ -1,5 +1,5 @@
 // app/components/AuthCard.tsx
-// The page around the built-in sign-in forms (ADR-0029): the Retrograde mark,
+// The page around the built-in sign-in forms (ADR-0030): the Retrograde mark,
 // the company's logo when there is one, and a card for the form.
 import type { ReactNode } from "react";
 import { Logo } from "~/images/icons";

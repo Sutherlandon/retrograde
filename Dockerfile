@@ -1,4 +1,4 @@
-# The self-hosted image (docs: deploy/INSTALL.md, ADR-0029). The hosted service
+# The self-hosted image (docs: deploy/INSTALL.md, ADR-0030). The hosted service
 # is built by Vercel and never uses this file.
 #
 #   docker build -t retrograde .
@@ -39,7 +39,7 @@ COPY --from=base /usr/local/bin/node /usr/local/bin/node
 COPY --from=base /mounts /
 WORKDIR /app
 COPY package.json ./
-COPY deploy/retrograde.ts deploy/starter_env.ts deploy/server_build.ts ./deploy/
+COPY deploy/retrograde.ts deploy/starter_env.ts deploy/server_build.ts deploy/rds-ca.pem ./deploy/
 COPY --from=production-dependencies /app/node_modules ./node_modules
 COPY --from=build /app/build ./build
 
