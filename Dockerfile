@@ -16,7 +16,9 @@ RUN npm run build
 FROM --platform=$BUILDPLATFORM node:24-alpine AS production-dependencies
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+# "optional" and "peer" are here for typescript, which React Router lists as an
+# optional peer and the server never loads.
+RUN npm ci --omit=dev --omit=optional --omit=peer
 
 # Node and the C libraries it links to, and nothing else: no npm, no shell, no
 # package manager. The server uses none of them, and they were every finding a
@@ -37,7 +39,7 @@ COPY --from=base /usr/local/bin/node /usr/local/bin/node
 COPY --from=base /mounts /
 WORKDIR /app
 COPY package.json ./
-COPY deploy/retrograde.ts deploy/starter_env.ts ./deploy/
+COPY deploy/retrograde.ts deploy/starter_env.ts deploy/server_build.ts ./deploy/
 COPY --from=production-dependencies /app/node_modules ./node_modules
 COPY --from=build /app/build ./build
 

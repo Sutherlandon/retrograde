@@ -15,11 +15,19 @@ const passed = (what: string) => console.log(`  ok  ${what}`);
 class Visitor {
   cookie = "";
 
+  readonly origin: string;
+
+  constructor(origin = process.env.APP_URL ?? "") {
+    this.origin = origin;
+  }
+
   async send(url: string, form?: Record<string, string>): Promise<Response> {
     const response = await fetch(url, {
       method: form ? "POST" : "GET",
       body: form && new URLSearchParams(form),
-      headers: { Cookie: this.cookie },
+      // As a browser would behind an HTTPS proxy: the address in the address
+      // bar, though the proxy talks plain HTTP to the container.
+      headers: { Cookie: this.cookie, ...(form && { Origin: this.origin }) },
       redirect: "manual",
     });
     const cookie = response.headers.get("set-cookie");
@@ -44,7 +52,8 @@ async function firstVisit(): Promise<void> {
   const stranger = new Visitor();
   assert.match(location(await stranger.send(`${baseUrl}/app/dashboard`)), /^\/auth\/login/);
   assert.equal((await stranger.signIn(email, "not the password")).status, 401);
-  passed("a visitor is sent to sign in, and a wrong password is refused");
+  assert.equal((await new Visitor("https://evil.example").signIn(email, password)).status, 400);
+  passed("a visitor is sent to sign in; a wrong password, or a form on another site, is refused");
 
   const admin = await signedInAdmin();
   const dashboard = await (await admin.send(`${baseUrl}/app/admin/dashboard`)).text();

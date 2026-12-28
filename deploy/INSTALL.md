@@ -46,7 +46,7 @@ DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE
 
 Set `APP_URL` to what people type, such as `https://retro.example.com`, and put your HTTPS proxy in front of port 3000. Plain `http://` is accepted only for `localhost`, because passwords would otherwise cross the network unencrypted.
 
-- The proxy must pass the original `Host` header. In nginx that is `proxy_set_header Host $host;`. Without it, every form is refused.
+- `APP_URL` must be exactly what the browser shows, including any port. A form sent from another address is refused, as protection against forged requests.
 - The port is open only to the same machine. If the proxy runs elsewhere, set `BIND_ADDRESS=0.0.0.0`.
 - `PORT` changes the port. `GET /healthcheck` answers 200 for a load balancer.
 

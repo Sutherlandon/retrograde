@@ -9,6 +9,9 @@ import { renderToPipeableStream } from "react-dom/server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { logError } from "~/server/logger";
 
+// Read back from the built server by deploy/server_build.ts.
+export { actionOrigins } from "~/server/db_config";
+
 export function handleError(
   error: unknown,
   { request }: LoaderFunctionArgs | ActionFunctionArgs

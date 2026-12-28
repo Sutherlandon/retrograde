@@ -19,7 +19,7 @@ function serve(): void {
   // react-router-serve stops listening on SIGTERM and lets requests finish, but
   // pooled database connections would keep the process up until Docker kills it.
   process.once("SIGTERM", () => setTimeout(() => process.exit(0), 3000).unref());
-  process.argv.splice(2, Infinity, "/app/build/server/index.js");
+  process.argv.splice(2, Infinity, "/app/deploy/server_build.ts");
   const require = createRequire(import.meta.url);
   require("/app/node_modules/@react-router/serve/bin.js");
 }

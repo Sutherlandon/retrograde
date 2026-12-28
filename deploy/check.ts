@@ -88,7 +88,7 @@ function waitForDatabase(container: string): void {
 }
 
 function checkExternal(): void {
-  step("2. Two copies, an external database with its own CA and an ordinary login, no internet");
+  step("2. Two copies, an external database with its own CA and an ordinary login, https, no internet");
   const network = `${NAME}-offline`;
   const database = `${NAME}-db`;
   docker("network", "create", "--internal", network);
@@ -108,7 +108,10 @@ function checkExternal(): void {
 
   const url = "postgresql://retro:retro-password@db.corp:5432/retro?sslrootcert=/certs/company-ca.pem";
   writeSettings((env) =>
-    env.replace(/^(COMPOSE_PROFILES|POSTGRES_PASSWORD)=.*\n/gm, "").replace(/^DATABASE_URL=.*$/m, `DATABASE_URL=${url}`)
+    env
+      .replace(/^(COMPOSE_PROFILES|POSTGRES_PASSWORD)=.*\n/gm, "")
+      .replace(/^DATABASE_URL=.*$/m, `DATABASE_URL=${url}`)
+      .replace(/^APP_URL=.*$/m, "APP_URL=https://retro.example.com")
   );
   const copies = ["a", "b"].map((letter) => `${NAME}-${letter}`);
   for (const copy of copies) {

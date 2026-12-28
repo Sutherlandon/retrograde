@@ -348,6 +348,10 @@ function parseOauthRedirectUri(): string {
 
 export const oauthRedirectUri = parseOauthRedirectUri();
 
+// The host people open this instance at. deploy/server_build.ts allows forms
+// from it, which React Router would otherwise refuse behind an HTTPS proxy.
+export const actionOrigins: string[] = [new URL(appUrl ?? oauthRedirectUri).host];
+
 // PORT is read by react-router-serve, which falls back to port 3000 (or any
 // free port) when the value is not a number. Validate it here, where startup
 // can still stop, so a typo is not a server listening somewhere unexpected.

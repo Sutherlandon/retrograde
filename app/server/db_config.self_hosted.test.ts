@@ -158,6 +158,19 @@ describe("APP_URL", () => {
   });
 });
 
+// Behind an HTTPS proxy React Router sees http and the browser says https, so
+// it needs to be told which address is ours (deploy/server_build.ts).
+describe("actionOrigins", () => {
+  it("is the host of APP_URL, or of the OAuth callback on an instance from before APP_URL", async () => {
+    expect((await load(BUILT_IN)).actionOrigins).toEqual(["retro.example.com"]);
+    vi.resetModules();
+    delete process.env.APP_URL;
+    delete process.env.ADMIN_PASSWORD;
+    const older = { ...OAUTH, OAUTH_REDIRECT_URI: "https://old.example.com:8443/auth/callback", SITE_ADMIN_IDS: "s" };
+    expect((await load(older)).actionOrigins).toEqual(["old.example.com:8443"]);
+  });
+});
+
 describe("site logo", () => {
   it("shows one image on both themes when there is no dark one", async () => {
     const { siteLogo } = await load({ ...BUILT_IN, SITE_LOGO_LIGHT_URL: "/branding/logo.svg", SITE_LOGO_ALT: "Acme" });

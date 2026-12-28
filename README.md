@@ -6,16 +6,20 @@ This README is the self-hosting guide. If you are working on the code, start wit
 
 ## Self-hosting
 
-A self-hosted instance is one Node.js server backed by PostgreSQL, with sign-in through your own OpenID Connect provider. Every account on it gets the full product — named crews, members-only boards, crew action items and AI crewmates — with no billing. You configure it entirely through environment variables; you never edit source code.
+**The quickest way is the Docker image: follow [`deploy/INSTALL.md`](deploy/INSTALL.md).** It starts with two commands and needs no database or identity provider to try. This page is the full reference, and covers running without Docker.
+
+A self-hosted instance is one Node.js server backed by PostgreSQL. People sign in through your own OpenID Connect provider, or with accounts Retrograde keeps itself. Every account on it gets the full product — named crews, members-only boards, crew action items and AI crewmates — with no billing. You configure it entirely through environment variables; you never edit source code.
 
 ### What you need
 
-- **Node.js 20**, or Docker. The Docker image is built on `node:20-alpine`.
+- **Docker**, or Node.js 22.18 or later.
 - **PostgreSQL with TLS enabled.** Retrograde always connects over TLS and verifies the server's certificate. It creates and upgrades its own schema every time it starts, so its database user needs permission to create and alter tables.
-- **An OpenID Connect provider** (Keycloak, Okta, Microsoft Entra ID, Auth0, …) that supports the authorization code flow with a client secret and has a userinfo endpoint.
-- **HTTPS in front of the app.** The server runs in production mode, where the session cookie is marked `Secure`. Over plain HTTP, browsers drop that cookie and nobody stays signed in.
+- **Optionally, an OpenID Connect provider** (Keycloak, Okta, Microsoft Entra ID, Auth0, …) that supports the authorization code flow with a client secret and has a userinfo endpoint.
+- **HTTPS in front of the app.** The server runs in production mode, where the session cookie is marked `Secure`. Over plain HTTP, browsers drop that cookie and nobody stays signed in. Only `APP_URL=http://localhost:…` is exempt, for trying it on your own machine.
 
 ### 1. Register Retrograde with your identity provider
+
+Skip this to use built-in accounts.
 
 Create a confidential client with:
 
@@ -33,14 +37,16 @@ Retrograde does not read a `.env` file itself. Pass variables through your proce
 
 | Variable | Value |
 |---|---|
-| `SELF_HOSTED` | `true` |
+| `SELF_HOSTED` | `true`. The Docker image sets it. |
+| `APP_URL` | The address people open, such as `https://retro.example.com`. Required with built-in accounts. With an identity provider it fills in `OAUTH_REDIRECT_URI`. |
+| `ADMIN_EMAIL` | The first administrator. With an identity provider, whoever signs in with this address, if the provider marks it verified; otherwise use `SITE_ADMIN_IDS`. |
+| `ADMIN_PASSWORD` | Turns on built-in accounts and is that administrator's password, at least 12 characters. Leave it out to use an identity provider. A later change to it resets their password. |
 | `DATABASE_URL` | `postgresql://USER:PASSWORD@HOST:5432/DATABASE`. The connection always uses TLS, and the database server's certificate must be trusted by this machine's CA store. For a private CA, append `?sslrootcert=/path/to/ca.pem` (in Docker, mount that file into the container). `?sslmode=no-verify` encrypts without checking the certificate; `sslmode=disable` is refused. Instead of `DATABASE_URL` you can set all four of `PG_HOST`, `PG_USER`, `PG_PASSWORD` and `PG_SCHEMA` (the database name) — not both. |
 | `SESSION_SECRET` | A long random string that signs session cookies, for example the output of `openssl rand -hex 32`. Changing it signs everyone out. |
-| `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET` | From your identity provider. |
+| `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET` | From your identity provider. Leave every `OAUTH_…` setting in this table out to use built-in accounts. |
 | `OAUTH_AUTHORIZATION_URL`, `OAUTH_TOKEN_URL`, `OAUTH_USERINFO_URL` | Your provider's endpoints, listed in its `/.well-known/openid-configuration`. |
-| `OAUTH_REDIRECT_URI` | `https://retro.example.com/auth/callback`. It must match the provider's setting exactly. |
-| `OAUTH_SCOPES` | `openid profile email` |
-| `SITE_ADMIN_IDS` | Comma-separated `sub` values of the accounts that administer this instance — at least one. |
+| `OAUTH_REDIRECT_URI` | `https://retro.example.com/auth/callback`. It must match the provider's setting exactly. Not needed with `APP_URL`. |
+| `SITE_ADMIN_IDS` | Comma-separated `sub` values of the accounts that administer this instance. Not needed with `ADMIN_EMAIL`. |
 
 **Must not be set:** `STRIPE_RESTRICTED_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` and `CRON_SECRET`. A self-hosted instance takes no payments and runs no scheduled cleanup, and startup refuses to continue if any of them is present.
 
@@ -51,23 +57,23 @@ Retrograde does not read a `.env` file itself. Pass variables through your proce
 | `PORT` | `3000` | Port the server listens on, 1–65535. |
 | `NODE_ENV` | `production` | Leave it unset. `development` turns off TLS to the database and the `Secure` session cookie, and is only for local development. |
 | `HOST` | all interfaces | Interface to bind to. |
+| `OAUTH_SCOPES` | `openid profile email` | What to ask your identity provider for. |
 | `HIDE_LOGOUT` | `false` | `true` hides the logout button. Use it when your provider signs people straight back in, which makes logging out pointless. |
 | `OAUTH_LOGOUT_REDIRECT_URL` | `/` | Where the browser goes after logging out: an `http(s)` URL, such as your provider's end-session endpoint, or a path on this instance. |
 | `OAUTH_USERNAME_FIELD` | `preferred_username` | Which stored profile field is shown as a person's name in Retrograde: `preferred_username`, `email`, `name`, `given_name` or `family_name`. |
-| `SITE_LOGO_LIGHT_URL`, `SITE_LOGO_DARK_URL`, `SITE_LOGO_ALT` | none | Your logo beside the Retrograde mark, as a light-theme image, a dark-theme image and alt text. Set all three or none. See [Branding](#branding). |
+| `SITE_LOGO_LIGHT_URL`, `SITE_LOGO_DARK_URL`, `SITE_LOGO_ALT` | none | Your logo beside the Retrograde mark, as a light-theme image, a dark-theme image and alt text. The dark image is optional; without it the light one is shown on both themes. See [Branding](#branding). |
 
 Startup checks every variable: a required one that is missing, or any value that is malformed, stops the server with a message naming it.
 
 ### 3. Run it
 
-**With Docker**, from a checkout of this repository:
+**With Docker**, follow [`deploy/INSTALL.md`](deploy/INSTALL.md). To make what it installs, from a checkout of this repository with Node.js 22.18 or later:
 
 ```bash
-docker build -t retrograde .
-docker run -d --name retrograde -p 3000:3000 --env-file retrograde.env retrograde
+npm run docker:bundle            # dist/retrograde-<version>-amd64.tar.gz, for most servers
+npm run docker:bundle -- arm64   # for Apple silicon and ARM servers
+npm run docker:check             # proves the image works, against real containers
 ```
-
-Write `retrograde.env` as plain `NAME=value` lines. Docker does not strip quotes, so do not quote the values.
 
 **Without Docker**, with the variables exported in your shell or service definition:
 
@@ -91,7 +97,8 @@ If a setting is missing, malformed or contradictory, the server logs a line begi
 | `could not connect to the database` | Check the host and credentials, and that the database accepts TLS with a certificate this server trusts. |
 | `SELF_HOSTED=true but STRIPE_… is set` | Remove the Stripe variables. |
 | `SELF_HOSTED=true but CRON_SECRET is set` | Remove `CRON_SECRET`. |
-| `incomplete site logo (missing …)` | Set all three `SITE_LOGO_*` variables, or none. |
+| `incomplete site logo (missing …)` | Set `SITE_LOGO_LIGHT_URL` and `SITE_LOGO_ALT`, or none. |
+| `no way to sign in …` | Set `ADMIN_EMAIL` and `ADMIN_PASSWORD`, or the `OAUTH_…` settings. |
 
 A database that is configured correctly but not answering — down, restarting, or dropping connections — does not stop the server. It logs `[db] database unavailable after N attempts`, the requests that need the database fail, and the next one tries again.
 
@@ -103,14 +110,7 @@ On the hosted service, boards created without signing in and not in any crew are
 
 ### Branding
 
-The `SITE_LOGO_*` URLs are fetched by your users' browsers, so they must be reachable from wherever your users are. Host the images anywhere, or put them in the app's static directory: files under `build/client` are served from `/`, so `build/client/branding/logo-light.svg` is available at `/branding/logo-light.svg` without rebuilding. In Docker, mount a directory there:
-
-```bash
-docker run -d --name retrograde -p 3000:3000 --env-file retrograde.env \
-  -v /srv/retrograde/branding:/app/build/client/branding:ro retrograde
-```
-
-with `SITE_LOGO_LIGHT_URL=/branding/logo-light.svg` and `SITE_LOGO_DARK_URL=/branding/logo-dark.svg`.
+The `SITE_LOGO_*` URLs are fetched by your users' browsers, so they must be reachable from wherever your users are. Host the images anywhere, or put them in the app's static directory: files under `build/client` are served from `/`, so `build/client/branding/logo-light.svg` is available at `/branding/logo-light.svg` without rebuilding. In Docker, mount a directory at `/branding`, which `compose.yaml` does for you, and set `SITE_LOGO_LIGHT_URL=/branding/logo-light.svg`.
 
 ### How a self-hosted instance differs from the hosted service
 
@@ -121,9 +121,11 @@ with `SITE_LOGO_LIGHT_URL=/branding/logo-light.svg` and `SITE_LOGO_DARK_URL=/bra
 - **No Vercel Analytics.** The instance never loads Vercel's analytics script.
 - **No board cleanup.** Boards created without signing in are never archived automatically.
 
-On the hosted service, anyone with a board's link can open that board and take part without signing in, unless the board belongs to a named crew — those are members-only by default. A self-hosted instance has no guests: everyone signs in through your identity provider first, and boards in a named crew are still members-only among the people who have.
+On the hosted service, anyone with a board's link can open that board and take part without signing in, unless the board belongs to a named crew — those are members-only by default. A self-hosted instance has no guests: everyone signs in first, and boards in a named crew are still members-only among the people who have.
 
 ### Upgrading
+
+**From 2.1:** nothing in your settings has to change. Without Docker, Node.js must be 22.18 or later.
 
 Replace the image or the build and restart. Your configuration lives in the environment, so nothing needs to be re-applied. Retrograde upgrades its database schema when it starts, so **back up the database before upgrading**.
 

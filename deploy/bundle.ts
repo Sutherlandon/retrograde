@@ -59,12 +59,15 @@ run(
 run("docker", "save", `retrograde:${version}`, "-o", join(folder, imageFile));
 
 console.log("Scanning it");
-scan("table", "vulnerabilities.txt", "--scanners", "vuln,secret");
+scan("table", "vulnerabilities.txt", "--scanners", "vuln,secret", "--table-mode", "detailed");
+const report = join(folder, "vulnerabilities.txt");
+const findings = readFileSync(report, "utf8").trim() || "No known vulnerabilities and no secrets found.";
+writeFileSync(report, `retrograde:${version} linux/${arch}, scanned with Trivy on ${new Date().toISOString().slice(0, 10)}\n\n${findings}\n`);
 scan("cyclonedx", "sbom.cdx.json");
 
 for (const file of ["compose.yaml", "INSTALL.md"]) copyFileSync(join(REPO, "deploy", file), join(folder, file));
 writeFileSync(join(folder, "SHA256SUMS"), checksums());
 
 run("tar", "-czf", join(DIST, `${name}.tar.gz`), "-C", DIST, name);
-console.log(`\n${readFileSync(join(folder, "vulnerabilities.txt"), "utf8").trim()}\n`);
+console.log(`\n${findings}\n`);
 console.log(`Made dist/${name}.tar.gz (${Math.round(statSync(join(DIST, `${name}.tar.gz`)).size / 1e6)} MB)`);
