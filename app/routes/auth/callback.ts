@@ -1,10 +1,13 @@
 import { redirect } from "react-router";
 import { getSession, commitSession } from "~/session.server";
-import { pool, oauthClientId, oauthClientSecret, oauthRedirectUri, oauthTokenUrl, oauthUserinfoUrl } from "~/server/db_config";
+import { pool, oauthClientId, oauthClientSecret, oauthRedirectUri, oauthTokenUrl, oauthUserinfoUrl, passwordSignIn } from "~/server/db_config";
 import { ensurePersonalTeam } from "~/server/team_model";
 import { logMetric } from "~/server/logger";
+import { unverifiedAdminNotice } from "~/server/site_admin";
 
 export async function loader({ request }: { request: Request }) {
+  if (passwordSignIn) throw new Response("Not Found", { status: 404 });
+
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
@@ -88,6 +91,8 @@ export async function loader({ request }: { request: Request }) {
     const userId = result.rows[0].id;
     session.set("userId", userId);
     logMetric("Login", { userId });
+    const notice = unverifiedAdminNotice(profile);
+    if (notice) console.warn(notice);
 
     // Ensure the user has a personal team (ADR-0003). Idempotent on returning
     // logins; only does work for brand-new users not covered by the backfill.

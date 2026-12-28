@@ -1,6 +1,6 @@
 // app/routes/app/admin.dashboard.tsx
 // Admin dashboard: aggregate usage metrics + granted-admin management.
-// Site admins (SITE_ADMIN_IDS env var) see everything and can manage other admins.
+// Site admins (named by the environment, site_admin.ts) see everything and can manage other admins.
 // Granted admins (admin_users table) see metrics only.
 
 export const meta = () => [{ title: "Admin Dashboard – Retrograde" }];
@@ -8,32 +8,33 @@ export const meta = () => [{ title: "Admin Dashboard – Retrograde" }];
 import { useEffect, useRef } from "react";
 import { useLoaderData, useFetcher } from "react-router";
 import { requireRegisteredUser } from "~/hooks/useAuth";
-import { pool, siteAdminIds } from "~/server/db_config";
+import { passwordSignIn } from "~/server/db_config";
 import { getMetrics, getMetricsTrends, type MetricsDTO, type TrendPoint } from "~/server/metrics_model";
 import { isGrantedAdmin, listGrantedAdmins, type GrantedAdmin } from "~/server/admin_model";
+import { listAccounts, type LocalAccount } from "~/server/local_accounts";
+import { checkSiteAdmin } from "~/server/site_admin";
+import ManageAccounts from "~/components/ManageAccounts";
 import TrendChart from "~/components/TrendChart";
 
 export async function loader({ request }: { request: Request }) {
   const user = await requireRegisteredUser(request);
 
-  const userRow = await pool.query(
-    "SELECT external_id FROM users WHERE id = $1",
-    [user.id]
-  );
-  const externalId: string | undefined = userRow.rows[0]?.external_id;
-  const isSiteAdmin = Boolean(externalId && siteAdminIds.includes(externalId));
+  const { isSiteAdmin } = await checkSiteAdmin(user.id);
 
   if (!isSiteAdmin && !(await isGrantedAdmin(user.id))) {
     throw new Response("Forbidden", { status: 403 });
   }
 
-  const [metrics, trends, grantedAdmins] = await Promise.all([
+  const [metrics, trends, grantedAdmins, accounts] = await Promise.all([
     getMetrics(),
     getMetricsTrends(),
     isSiteAdmin ? listGrantedAdmins() : Promise.resolve([]),
+    // Only when Retrograde keeps the accounts itself (ADR-0030).
+    isSiteAdmin && passwordSignIn ? listAccounts() : Promise.resolve(undefined),
   ]);
 
-  return { metrics, trends, isSiteAdmin, grantedAdmins };
+  const people = accounts && { accounts, currentUserId: user.id };
+  return { metrics, trends, isSiteAdmin, grantedAdmins, people };
 }
 
 // ---------------------------------------------------------------------------
@@ -56,7 +57,7 @@ function StatCard({ label, value, description }: { label: string; value: number;
 // Manage Admins (site admins only)
 // ---------------------------------------------------------------------------
 
-function ManageAdmins({ grantedAdmins }: { grantedAdmins: GrantedAdmin[] }) {
+function ManageAdmins({ grantedAdmins, envVar }: { grantedAdmins: GrantedAdmin[]; envVar: string }) {
   const addFetcher    = useFetcher<{ success?: boolean; addedUsername?: string; error?: string }>();
   const removeFetcher = useFetcher<{ success?: boolean; error?: string }>();
   const formRef       = useRef<HTMLFormElement>(null);
@@ -69,7 +70,7 @@ function ManageAdmins({ grantedAdmins }: { grantedAdmins: GrantedAdmin[] }) {
     <div>
       <h2 className="text-xl font-semibold mb-1">Manage Admins</h2>
       <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
-        Site admins are set via the <code className="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded">SITE_ADMIN_IDS</code> environment variable and are not listed here.
+        Site admins are set via the <code className="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded">{envVar}</code> environment variable and are not listed here.
       </p>
 
       {grantedAdmins.length === 0 ? (
@@ -137,11 +138,12 @@ function ManageAdmins({ grantedAdmins }: { grantedAdmins: GrantedAdmin[] }) {
 // ---------------------------------------------------------------------------
 
 export default function AdminDashboard() {
-  const { metrics, trends, isSiteAdmin, grantedAdmins } = useLoaderData<typeof loader>() as {
+  const { metrics, trends, isSiteAdmin, grantedAdmins, people } = useLoaderData<typeof loader>() as {
     metrics: MetricsDTO;
     trends: TrendPoint[];
     isSiteAdmin: boolean;
     grantedAdmins: GrantedAdmin[];
+    people?: { accounts: LocalAccount[]; currentUserId: string };
   };
 
   return (
@@ -185,9 +187,15 @@ export default function AdminDashboard() {
         />
       </div>
 
+      {people && (
+        <div className="border-t pt-8 mt-4 mb-10">
+          <ManageAccounts {...people} />
+        </div>
+      )}
+
       {isSiteAdmin && (
         <div className="border-t pt-8 mt-4">
-          <ManageAdmins grantedAdmins={grantedAdmins} />
+          <ManageAdmins grantedAdmins={grantedAdmins} envVar={people ? "ADMIN_EMAIL" : "SITE_ADMIN_IDS"} />
         </div>
       )}
 

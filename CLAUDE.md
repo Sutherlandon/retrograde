@@ -159,13 +159,22 @@ SELF_HOSTED=
 # never edits code. HIDE_LOGOUT=true hides logout, for SSO that signs users
 # straight back in. OAUTH_USERNAME_FIELD is the stored profile field shown as
 # the username: preferred_username (default), email, name, given_name or
-# family_name. A site logo needs all three SITE_LOGO_* values or none; the
-# URLs must be reachable from users' browsers.
+# family_name. A site logo needs SITE_LOGO_LIGHT_URL and SITE_LOGO_ALT;
+# the dark one is optional. The URLs must be reachable from users' browsers.
 HIDE_LOGOUT=
 OAUTH_USERNAME_FIELD=
 SITE_LOGO_LIGHT_URL=
 SITE_LOGO_DARK_URL=
 SITE_LOGO_ALT=
+
+# Self-hosted only (ADR-0030); the hosted service ignores them. APP_URL is the
+# origin people open: https, or http on localhost, where the session cookie is
+# then not Secure. ADMIN_EMAIL is the first administrator, in place of
+# SITE_ADMIN_IDS. ADMIN_PASSWORD (12+ characters) turns on built-in accounts and
+# is refused next to any OAUTH_* provider variable.
+APP_URL=
+ADMIN_EMAIL=
+ADMIN_PASSWORD=
 
 # Stripe (required on the hosted service; refused when SELF_HOSTED=true) —
 # ADR-0013. A RESTRICTED key (rk_…), never the account secret key; the webhook
@@ -322,17 +331,15 @@ When adding a new route or model, add a corresponding `*.test.ts` file. Mock the
 
 ## Docker
 
-Multi-stage build:
-1. `development-dependencies` — installs all deps
-2. `production-dependencies` — installs prod-only deps
-3. `build` — runs `npm run build`
-4. `runtime` — minimal image serving the build
+The image is for self-hosted instances only (ADR-0030); Vercel does not use it. It holds Node, the C libraries Node links to, and the app: no npm, shell or package manager.
 
-Build and run locally:
 ```bash
-docker build -t retrograde .
-docker run -p 3000:3000 --env-file .env retrograde
+docker build -t retrograde:2.1.0 --build-arg VERSION=2.1.0 .
+npm run docker:check    # end-to-end proof against real containers; needs that tag to match package.json
+npm run docker:bundle   # the archive a customer installs, in dist/
 ```
+
+Run `docker:check` after changing anything under `deploy/`, the Dockerfile, sign-in or `db_init.ts`. `deploy/*.ts` run directly on Node 22.18+, which strips the types.
 
 ---
 

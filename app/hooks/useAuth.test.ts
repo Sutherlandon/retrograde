@@ -15,7 +15,7 @@ vi.mock("~/session.server", () => ({
 const mockPoolQuery = vi.fn();
 // The claim used as the username comes from OAUTH_USERNAME_FIELD (ADR-0017);
 // mutable so a test can configure a different one.
-const auth = vi.hoisted(() => ({ usernameField: "preferred_username", selfHosted: false }));
+const auth = vi.hoisted(() => ({ usernameField: "preferred_username", selfHosted: false, passwordSignIn: false }));
 vi.mock("~/server/db_config", () => ({
   pool: {
     query: (...args: unknown[]) => mockPoolQuery(...args),
@@ -26,10 +26,17 @@ vi.mock("~/server/db_config", () => ({
   get selfHosted() {
     return auth.selfHosted;
   },
+  get passwordSignIn() {
+    return auth.passwordSignIn;
+  },
 }));
 
 const mockFindApiKeyByValue = vi.fn();
 const mockTouchApiKeyLastUsed = vi.fn();
+const mockFindSessionAccount = vi.fn();
+vi.mock("~/server/local_accounts", () => ({
+  findSessionAccount: (...args: unknown[]) => mockFindSessionAccount(...args),
+}));
 vi.mock("~/server/api_key", () => ({
   isApiKey: (t: string) => typeof t === "string" && t.startsWith("rk_live_"),
   findApiKeyByValue: (...args: unknown[]) => mockFindApiKeyByValue(...args),
@@ -41,6 +48,7 @@ beforeEach(() => {
   sessionData = {};
   auth.usernameField = "preferred_username";
   auth.selfHosted = false;
+  auth.passwordSignIn = false;
   mockPoolQuery.mockResolvedValue({ rows: [], rowCount: 0 });
   mockTouchApiKeyLastUsed.mockResolvedValue(undefined);
 });
@@ -511,5 +519,41 @@ describe("self-hosted instance: no guests (ADR-0021)", () => {
     expect(response.status).toBe(302);
     const inserts = mockPoolQuery.mock.calls.filter(([sql]) => String(sql).includes("INSERT INTO users"));
     expect(inserts).toHaveLength(0);
+  });
+});
+
+// ADR-0030: with built-in accounts a session is only as good as the account
+// behind it, on every path that reads one.
+describe("built-in accounts", () => {
+  const request = () => new Request("http://localhost:3000/app/dashboard");
+  const account = { id: "u1", preferred_username: "dana", is_anonymous: false };
+
+  beforeEach(() => {
+    auth.selfHosted = true;
+    auth.passwordSignIn = true;
+    sessionData = { userId: "u1", accountVersion: 3 as unknown as string };
+    mockFindSessionAccount.mockReset();
+  });
+
+  it("checks the session's version against the account", async () => {
+    const { requireRegisteredUser } = await import("./useAuth");
+    mockFindSessionAccount.mockResolvedValue(account);
+    expect((await requireRegisteredUser(request())).id).toBe("u1");
+    expect(mockFindSessionAccount).toHaveBeenCalledWith("u1", 3);
+  });
+
+  it("refuses a removed account, or one whose password changed, everywhere", async () => {
+    const auth = await import("./useAuth");
+    mockFindSessionAccount.mockResolvedValue(undefined);
+    const bearer = new Request("http://localhost:3000/api/v1/boards", { headers: { Authorization: "Bearer cookie-value" } });
+    for (const attempt of [
+      () => auth.requireRegisteredUser(request()),
+      () => auth.getOptionalUser(request()),
+      () => auth.getOrCreateUser(request(), "b1"),
+      () => auth.getApiUser(bearer),
+    ]) {
+      await expect(attempt()).rejects.toBeInstanceOf(Response);
+    }
+    expect(mockPoolQuery).not.toHaveBeenCalled();
   });
 });

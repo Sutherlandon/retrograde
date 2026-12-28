@@ -4,8 +4,9 @@
 import { useLoaderData, Outlet } from "react-router";
 import { requireRegisteredUser } from "~/hooks/useAuth";
 import { UserProvider } from "~/context/userContext";
-import { pool, siteAdminIds, selfHosted, hostingConfig } from "~/server/db_config";
+import { selfHosted, hostingConfig } from "~/server/db_config";
 import { isGrantedAdmin } from "~/server/admin_model";
+import { checkSiteAdmin } from "~/server/site_admin";
 import { listTeamsForUser } from "~/server/team_model";
 import { countUnassignedBoardsForUser } from "~/server/board_model";
 import { accountCanCreateNamedCrew } from "~/server/entitlements";
@@ -15,12 +16,7 @@ import Sidebar from "./Sidebar";
 export async function loader({ request }: { request: Request }) {
   const user = await requireRegisteredUser(request);
 
-  const userRow = await pool.query(
-    "SELECT external_id FROM users WHERE id = $1",
-    [user.id]
-  );
-  const externalId: string | undefined = userRow.rows[0]?.external_id;
-  const isSiteAdmin = Boolean(externalId && siteAdminIds.includes(externalId));
+  const { isSiteAdmin } = await checkSiteAdmin(user.id);
   const isAdmin = isSiteAdmin || await isGrantedAdmin(user.id);
 
   // Crew selector data — rendered in the sidebar on every app page.

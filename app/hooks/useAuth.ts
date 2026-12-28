@@ -1,7 +1,8 @@
 import { redirect } from "react-router";
 import { getSession } from "~/session.server";
-import { pool, oauthUsernameField, selfHosted } from "~/server/db_config";
+import { pool, oauthUsernameField, passwordSignIn, selfHosted } from "~/server/db_config";
 import { isApiKey, findApiKeyByValue, touchApiKeyLastUsed } from "~/server/api_key";
+import { findSessionAccount } from "~/server/local_accounts";
 import { isExampleBoardId } from "~/example-data/example_board_ids";
 
 // Marketing pages a self-hosted instance does not serve (ADR-0017). Signing in
@@ -46,10 +47,23 @@ async function findUser(userId: string) {
   return userRows.rows[0];
 }
 
+type Session = Awaited<ReturnType<typeof getSession>>;
+
+/**
+ * The user a session belongs to. With built-in accounts the session also has to
+ * match the account as it stands, so removing someone or resetting their
+ * password signs them out at once (ADR-0030).
+ */
+async function findSessionUser(session: Session) {
+  const userId = session.get("userId");
+  if (!userId) return undefined;
+  if (selfHosted && passwordSignIn) return findSessionAccount(userId, session.get("accountVersion"));
+  return findUser(userId);
+}
+
 export async function getOptionalUser(request: Request) {
   const session = await getSession(request.headers.get("Cookie"));
-  const userId = session.get("userId");
-  const user = userId ? await findUser(userId) : undefined;
+  const user = await findSessionUser(session);
 
   // An anonymous session left over from before an upgrade counts as signed out.
   if (selfHosted && (!user || user.is_anonymous)) throw signInRequired(request);
@@ -125,12 +139,9 @@ export async function getApiUser(request: Request) {
 
     // Legacy bearer-as-session-cookie path.
     const session = await getSession(`__session=${token}`);
-    const userId = session.get("userId");
-    if (userId) {
-      const user = await findUser(userId);
-      if (user && !(selfHosted && user.is_anonymous)) {
-        return { id: user.id, username: user[oauthUsernameField] || user.display_name || "Guest" };
-      }
+    const user = await findSessionUser(session);
+    if (user && !(selfHosted && user.is_anonymous)) {
+      return { id: user.id, username: user[oauthUsernameField] || user.display_name || "Guest" };
     }
     if (selfHosted) throw signInRequired(request);
   }
@@ -140,21 +151,17 @@ export async function getApiUser(request: Request) {
 
 export async function getOrCreateUser(request: Request, boardId: string) {
   const session = await getSession(request.headers.get("Cookie"));
-  let userId = session.get("userId");
-
-  if (userId) {
-    const user = await findUser(userId);
-    if (user && !(selfHosted && user.is_anonymous)) {
-      return {
-        user: {
-          id: user.id,
-          username: user[oauthUsernameField] || "Guest",
-          is_anonymous: Boolean(user.is_anonymous),
-        },
-        session,
-        isNew: false,
-      };
-    }
+  const user = await findSessionUser(session);
+  if (user && !(selfHosted && user.is_anonymous)) {
+    return {
+      user: {
+        id: user.id,
+        username: user[oauthUsernameField] || "Guest",
+        is_anonymous: Boolean(user.is_anonymous),
+      },
+      session,
+      isNew: false,
+    };
   }
 
   // A self-hosted instance has no guests (ADR-0021): send the visitor to sign
@@ -164,7 +171,7 @@ export async function getOrCreateUser(request: Request, boardId: string) {
   // No valid session — create anonymous user linked to this board. Example
   // boards (BRD-017) are static fixtures with no matching `boards` row, so
   // linking would violate users.board_id's FK — pass null instead.
-  userId = await createAnonymousUser(isExampleBoardId(boardId) ? null : boardId);
+  const userId = await createAnonymousUser(isExampleBoardId(boardId) ? null : boardId);
   session.set("userId", userId);
   return {
     user: { id: userId, username: "Guest", is_anonymous: true },
@@ -175,14 +182,8 @@ export async function getOrCreateUser(request: Request, boardId: string) {
 
 export async function requireRegisteredUser(request: Request) {
   const session = await getSession(request.headers.get("Cookie"));
-  const userId = session.get("userId");
   const pathname = new URL(request.url).pathname;
-
-  if (!userId) {
-    throw redirect("/auth/login?returnTo=" + encodeURIComponent(pathname));
-  }
-
-  const user = await findUser(userId);
+  const user = await findSessionUser(session);
 
   if (!user || user.is_anonymous) {
     throw redirect("/auth/login?returnTo=" + encodeURIComponent(pathname));

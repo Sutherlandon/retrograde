@@ -67,6 +67,7 @@ export const MATRIX_EXTRA_EXCLUDED_IDS = new Set([
   "DASH-004", "DASH-005", // client-side sort/filter
   "CREW-010", "CREW-013", "CREW-018", // same loader/gate as CREW-003, not a distinct enforcement point
   "CREW-020", "CREW-021", // redirect to Stripe-hosted pages — no allow/deny beyond "registered session", same class as API-001/API-002
+  "ADMIN-006", "ADMIN-007", "ADMIN-008", // built-in accounts: 404 in the matrix's hosted mode; admin.accounts.test.ts covers who may
   "ADMIN-002", "ADMIN-003", // inherits ADMIN-001 / no distinct code path
   "API-001", "API-002", // always succeed — no denial branch exists
   "API-006", // service bearer secret, not an actor identity

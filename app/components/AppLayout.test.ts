@@ -13,6 +13,7 @@ let selfHosted = false;
 vi.mock("~/server/db_config", () => ({
   pool: { query: vi.fn(async () => ({ rows: [{ external_id: "ext-1" }] })) },
   siteAdminIds: [],
+  adminEmail: null,
   get selfHosted() {
     return selfHosted;
   },

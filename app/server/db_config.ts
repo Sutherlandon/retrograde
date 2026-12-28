@@ -4,6 +4,7 @@
 // that is missing, or any variable set to something malformed, exits the
 // process with a FATAL message naming it — in every environment.
 import { Pool } from "pg";
+import { trustAmazonRds } from "./rds_trust";
 
 function fatal(message: string): never {
   console.error(`FATAL: ${message}`);
@@ -54,6 +55,12 @@ function parseNodeEnv(): string {
 export const nodeEnv = parseNodeEnv();
 export const isProduction = nodeEnv === "production";
 
+// Deployment mode (ADR-0016). Unset or "false" is the hosted service, where
+// the paid tier is bought through Stripe. "true" is a self-hosted instance,
+// licensed outside Stripe: every account is tier 3, billing does not exist,
+// and the dashboard is home with no marketing site (ADR-0017).
+export const selfHosted = parseBooleanEnv("SELF_HOSTED");
+
 // Database: DATABASE_URL, or all four PG_* variables — never both, never part.
 const PG_PART_VARS = ["PG_HOST", "PG_USER", "PG_PASSWORD", "PG_SCHEMA"];
 
@@ -83,7 +90,8 @@ function databaseConnectionString(): string {
   return `postgresql://${encodeURIComponent(user)}:${encodeURIComponent(password)}@${host}/${database}`;
 }
 
-const connectionString = databaseConnectionString();
+// The hosted service is not on RDS, and its connection string stays as given.
+const connectionString = selfHosted ? trustAmazonRds(databaseConnectionString()) : databaseConnectionString();
 
 // TLS to the database everywhere except local development, with the server's
 // certificate verified (ADR-0018). pg applies SSL parameters from the
@@ -168,27 +176,8 @@ export const pool: Pick<Pool, "query" | "connect"> = {
   }) as Pool["connect"],
 };
 
-// Site admins: the OAuth `sub` values (users.external_id) that always have the
-// admin dashboard and can grant other admins. At least one is required.
-function parseSiteAdminIds(): string[] {
-  const ids = requireEnv("SITE_ADMIN_IDS")
-    .split(",")
-    .map((id) => id.trim())
-    .filter(Boolean);
-  if (ids.length === 0) fatal("SITE_ADMIN_IDS must list at least one OAuth sub");
-  return ids;
-}
-
-export const siteAdminIds: string[] = parseSiteAdminIds();
-
 // Signs the session cookie. Changing it signs everyone out.
 export const sessionSecret = requireEnv("SESSION_SECRET");
-
-// Deployment mode (ADR-0016). Unset or "false" is the hosted service, where
-// the paid tier is bought through Stripe. "true" is a self-hosted instance,
-// licensed outside Stripe: every account is tier 3, billing does not exist,
-// and the dashboard is home with no marketing site (ADR-0017).
-export const selfHosted = parseBooleanEnv("SELF_HOSTED");
 
 // A self-hosted instance with Stripe configured is contradictory, and the
 // likeliest way to get there is SELF_HOSTED set on the hosted deployment by
@@ -238,13 +227,106 @@ if (selfHosted && process.env.CRON_SECRET) {
 
 export const cronSecret: string | null = selfHosted ? null : requireEnv("CRON_SECRET");
 
-// OAuth client (the identity provider's authorization code flow).
-export const oauthClientId = requireEnv("OAUTH_CLIENT_ID");
-export const oauthClientSecret = requireEnv("OAUTH_CLIENT_SECRET");
-export const oauthScopes = requireEnv("OAUTH_SCOPES");
-export const oauthAuthorizationUrl = requireUrlEnv("OAUTH_AUTHORIZATION_URL");
-export const oauthTokenUrl = requireUrlEnv("OAUTH_TOKEN_URL");
-export const oauthUserinfoUrl = requireUrlEnv("OAUTH_USERINFO_URL");
+// Settings that let an operator set up a self-hosted instance without an
+// identity provider, or without knowing anyone's OAuth `sub` in advance
+// (ADR-0030). The hosted service never reads them.
+
+// The address people open, e.g. https://retro.example.com. Plain http is for
+// trying Retrograde on your own machine: anywhere else it would send passwords
+// and session cookies in the clear.
+const LOCAL_HOSTNAMES = ["localhost", "127.0.0.1", "[::1]"];
+
+function parseAppUrl(): string | null {
+  const raw = process.env.APP_URL;
+  if (!selfHosted || !raw) return null;
+  if (!isHttpUrl(raw)) fatal(`APP_URL must be an http(s) URL (got "${raw}")`);
+  const url = new URL(raw);
+  if (url.pathname !== "/" || url.search || url.hash) {
+    fatal(`APP_URL must be only the scheme and host, such as https://retro.example.com (got "${raw}")`);
+  }
+  if (url.protocol === "http:" && !LOCAL_HOSTNAMES.includes(url.hostname)) {
+    fatal(`APP_URL must use https:// unless it is localhost (got "${raw}")`);
+  }
+  return url.origin;
+}
+
+export const appUrl = parseAppUrl();
+
+// A browser drops a Secure cookie over plain HTTP, so it is off only in
+// development and on a self-hosted instance opened at http://localhost.
+export const sessionCookieSecure = isProduction && !appUrl?.startsWith("http:");
+
+// The first administrator. With an identity provider, whoever signs in with
+// this address, verified by the provider. With built-in accounts, the account
+// created at startup.
+function parseAdminEmail(): string | null {
+  const raw = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  if (!selfHosted || !raw) return null;
+  if (!/^[^\s@,]+@[^\s@,]+$/.test(raw)) fatal(`ADMIN_EMAIL must be one email address (got "${raw}")`);
+  return raw;
+}
+
+export const adminEmail = parseAdminEmail();
+
+// How people sign in. An identity provider when any OAUTH_* endpoint or client
+// setting is present; otherwise, on a self-hosted instance, accounts Retrograde
+// keeps itself, which ADMIN_PASSWORD turns on (ADR-0030).
+const OAUTH_PROVIDER_VARS = [
+  "OAUTH_CLIENT_ID",
+  "OAUTH_CLIENT_SECRET",
+  "OAUTH_AUTHORIZATION_URL",
+  "OAUTH_TOKEN_URL",
+  "OAUTH_USERINFO_URL",
+];
+export const MIN_PASSWORD_LENGTH = 12;
+
+function parsePasswordSignIn(): boolean {
+  if (!selfHosted) return false;
+  const providerVars = OAUTH_PROVIDER_VARS.filter((name) => process.env[name]);
+  const password = process.env.ADMIN_PASSWORD;
+  if (!password) {
+    if (providerVars.length > 0) return false;
+    fatal(
+      "no way to sign in: set ADMIN_EMAIL and ADMIN_PASSWORD for accounts Retrograde keeps itself, " +
+        `or ${OAUTH_PROVIDER_VARS.join(", ")} for your own identity provider`
+    );
+  }
+  if (providerVars.length > 0) {
+    fatal(`ADMIN_PASSWORD is set, but so ${providerVars.length === 1 ? "is" : "are"} ${providerVars.join(", ")}. People sign in one way: unset ADMIN_PASSWORD to use your identity provider`);
+  }
+  if (!adminEmail) fatal("missing required environment variable ADMIN_EMAIL (the address ADMIN_PASSWORD signs in with)");
+  if (!appUrl) fatal("missing required environment variable APP_URL (the address people open, such as https://retro.example.com or http://localhost:3000)");
+  if (password.length < MIN_PASSWORD_LENGTH) fatal(`ADMIN_PASSWORD must be at least ${MIN_PASSWORD_LENGTH} characters`);
+  return true;
+}
+
+export const passwordSignIn = parsePasswordSignIn();
+export const adminPassword: string | null = passwordSignIn ? requireEnv("ADMIN_PASSWORD") : null;
+
+// Site admins: the OAuth `sub` values (users.external_id) that always have the
+// admin dashboard and can grant other admins. At least one is required, unless
+// ADMIN_EMAIL already names the administrator.
+function parseSiteAdminIds(): string[] {
+  if (adminEmail && !process.env.SITE_ADMIN_IDS) return [];
+  const ids = requireEnv("SITE_ADMIN_IDS")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+  if (ids.length === 0) fatal("SITE_ADMIN_IDS must list at least one OAuth sub");
+  return ids;
+}
+
+export const siteAdminIds: string[] = parseSiteAdminIds();
+
+// OAuth client (the identity provider's authorization code flow). Empty with
+// built-in accounts, where the OAuth routes answer 404.
+export const oauthClientId = passwordSignIn ? "" : requireEnv("OAUTH_CLIENT_ID");
+export const oauthClientSecret = passwordSignIn ? "" : requireEnv("OAUTH_CLIENT_SECRET");
+// The scopes every OpenID provider has, so a self-hosted instance need not say so.
+export const oauthScopes = selfHosted ? process.env.OAUTH_SCOPES || "openid profile email" : requireEnv("OAUTH_SCOPES");
+export const oauthAuthorizationUrl = passwordSignIn ? "" : requireUrlEnv("OAUTH_AUTHORIZATION_URL");
+export const oauthTokenUrl = passwordSignIn ? "" : requireUrlEnv("OAUTH_TOKEN_URL");
+export const oauthUserinfoUrl = passwordSignIn ? "" : requireUrlEnv("OAUTH_USERINFO_URL");
 
 // OAuth redirect URI. An unnamed Vercel preview deployment gets a throwaway
 // hostname, so its callback is built from VERCEL_URL — which must then be
@@ -255,6 +337,8 @@ export const oauthUserinfoUrl = requireUrlEnv("OAUTH_USERINFO_URL");
 // environment too, so VERCEL_TARGET_ENV — the environment's own name — is what
 // tells them apart (ADR-0023).
 function parseOauthRedirectUri(): string {
+  if (passwordSignIn) return "";
+  if (appUrl && !process.env.OAUTH_REDIRECT_URI) return `${appUrl}/auth/callback`;
   const target = process.env.VERCEL_TARGET_ENV ?? process.env.VERCEL_ENV;
   if (target === "preview") {
     const host = process.env.VERCEL_URL;
@@ -265,6 +349,10 @@ function parseOauthRedirectUri(): string {
 }
 
 export const oauthRedirectUri = parseOauthRedirectUri();
+
+// The host people open this instance at. deploy/server_build.ts allows forms
+// from it, which React Router would otherwise refuse behind an HTTPS proxy.
+export const actionOrigins: string[] = [new URL(appUrl ?? oauthRedirectUri).host];
 
 // PORT is read by react-router-serve, which falls back to port 3000 (or any
 // free port) when the value is not a number. Validate it here, where startup
@@ -320,24 +408,23 @@ export interface SiteLogo {
   alt: string;
 }
 
-// An optional deployment logo shown beside the Retrograde mark. The header
-// needs a light and a dark variant for theming and alt text for
-// accessibility, so the three variables are all-or-nothing.
+// An optional deployment logo shown beside the Retrograde mark: an image and
+// the alt text a screen reader says. A second image for the dark theme is
+// optional; without one the first is shown on both (ADR-0030).
 function parseSiteLogo(): SiteLogo | null {
   const light = process.env.SITE_LOGO_LIGHT_URL;
   const dark = process.env.SITE_LOGO_DARK_URL;
   const alt = process.env.SITE_LOGO_ALT;
   if (!light && !dark && !alt) return null;
-  if (light && dark && alt) return { light, dark, alt };
+  if (light && alt) return { light, dark: dark || light, alt };
   const missing = [
     ["SITE_LOGO_LIGHT_URL", light],
-    ["SITE_LOGO_DARK_URL", dark],
     ["SITE_LOGO_ALT", alt],
   ]
     .filter(([, value]) => !value)
     .map(([name]) => name);
   fatal(
-    `incomplete site logo (missing ${missing.join(", ")}): the light URL, dark URL and alt text are set together or not at all`
+    `incomplete site logo (missing ${missing.join(", ")}): a logo needs at least SITE_LOGO_LIGHT_URL and SITE_LOGO_ALT`
   );
 }
 
@@ -349,6 +436,13 @@ export interface HostingConfig {
   selfHosted: boolean;
   hideLogout: boolean;
   siteLogo: SiteLogo | null;
+  /** Present when people sign in with accounts Retrograde keeps itself (ADR-0030). */
+  passwordSignIn?: true;
 }
 
-export const hostingConfig: HostingConfig = { selfHosted, hideLogout, siteLogo };
+export const hostingConfig: HostingConfig = {
+  selfHosted,
+  hideLogout,
+  siteLogo,
+  ...(passwordSignIn && { passwordSignIn }),
+};

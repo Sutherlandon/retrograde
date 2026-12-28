@@ -58,6 +58,8 @@ vi.mock("~/server/db_config", () => ({
     }),
   },
   siteAdminIds: [SITE_ADMIN_EXTERNAL_ID],
+  adminEmail: null,
+  passwordSignIn: false,
   // The matrix proves the hosted service's rules. Self-hosted entitlement
   // (every account tier 3, ADR-0016) is proven in entitlements.test.ts.
   selfHosted: false,

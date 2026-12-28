@@ -125,6 +125,13 @@ describe("AccountHub", () => {
     expect(screen.getByLabelText("Elsewhere")).toHaveFocus();
   });
 
+  it("offers a password change only where Retrograde keeps the accounts (ADR-0030)", () => {
+    const { rerender } = render(<AccountHub user={user} hideLogout={false} />);
+    expect(screen.queryByText("Change password")).toBeNull();
+    rerender(<AccountHub user={user} hideLogout={false} passwordSignIn />);
+    expect(screen.getByText("Change password").closest("a")).toHaveAttribute("href", "/auth/change-password");
+  });
+
   it("shows a login button when no user is present", () => {
     render(<AccountHub hideLogout={false} />);
     expect(screen.getByText("Log In").closest("a")).toHaveAttribute("href", "/auth/login");

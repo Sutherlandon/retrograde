@@ -21,6 +21,7 @@ export default [
     route("board/claim", "routes/app/board.claim.ts"),
     route("admin/dashboard", "routes/app/admin.dashboard.tsx"),
     route("admin/admins",   "routes/app/admin.admins.ts"),
+    route("admin/accounts", "routes/app/admin.accounts.ts"),
     route("crews", "routes/app/crews.tsx"),
     route("crews/:id", "routes/app/crews.$id.tsx"),
     route("billing/checkout", "routes/app/billing.checkout.ts"),
@@ -47,6 +48,8 @@ export default [
   route("/auth/login", "routes/auth/login.ts"),
   route("/auth/callback", "routes/auth/callback.ts"),
   route("/auth/logout", "routes/auth/logout.ts"),
+  route("/auth/sign-in", "routes/auth/sign-in.tsx"),
+  route("/auth/change-password", "routes/auth/change-password.tsx"),
 
   /* JSON API — agent-facing */
   route("/api/v1/boards", "routes/api/boards.ts"),
