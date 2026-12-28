@@ -18,24 +18,28 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
-# Node without npm, corepack or yarn: the server never runs them, and their own
-# dependencies are most of what a scanner reports against the stock image.
+# Node and the C libraries it links to, and nothing else: no npm, no shell, no
+# package manager. The server uses none of them, and they were every finding a
+# scanner had against this image. apk removes the packages, so the package
+# database a scanner reads stays true. alpine-release stays to say what it is.
 FROM node:24-alpine AS base
-RUN rm -rf /usr/local/lib/node_modules /usr/local/include /usr/local/share/doc /opt/yarn-* \
-      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg \
-      /usr/local/bin/docker-entrypoint.sh \
-  && mkdir -p /branding /certs
+RUN mkdir -p /mounts/branding /mounts/certs /mounts/app/public \
+  && ln -s /branding /mounts/app/public/branding \
+  && apk add --no-network --virtual .node-needs libstdc++ libgcc musl \
+  && exec apk del --no-network alpine-baselayout apk-tools busybox musl-utils libc-utils
 
 # Copied into an empty image, so what was removed is not left in a lower layer.
 FROM scratch
-COPY --from=base / /
+COPY --from=base /lib /lib
+COPY --from=base /usr/lib /usr/lib
+COPY --from=base /etc /etc
+COPY --from=base /usr/local/bin/node /usr/local/bin/node
+COPY --from=base /mounts /
 WORKDIR /app
 COPY package.json ./
 COPY deploy/retrograde.ts deploy/starter_env.ts ./deploy/
 COPY --from=production-dependencies /app/node_modules ./node_modules
 COPY --from=build /app/build ./build
-# Files mounted at /branding are served at /branding/…
-RUN mkdir public && ln -s /branding public/branding
 
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="Retrograde" \
@@ -47,7 +51,8 @@ ENV NODE_ENV=production \
     SELF_HOSTED=true \
     RETROGRADE_VERSION=$VERSION
 
-# The image's "node" user, by number so Kubernetes can check it is not root.
+# By number, so Kubernetes can check it is not root. Files mounted at /branding
+# are served at /branding/…
 # Nothing in the image is writable to it, and nothing needs to be.
 USER 1000:1000
 EXPOSE 3000

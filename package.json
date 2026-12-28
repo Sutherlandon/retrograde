@@ -9,7 +9,9 @@
     "start": "react-router-serve ./build/server/index.js",
     "start:local": "react-router-serve ./dist/server/index.js",
     "test": "vitest run",
-    "typecheck": "react-router typegen && tsc"
+    "typecheck": "react-router typegen && tsc",
+    "docker:check": "node deploy/check.ts",
+    "docker:bundle": "node deploy/bundle.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
