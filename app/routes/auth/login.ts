@@ -1,7 +1,7 @@
 import { redirect } from "react-router";
 import crypto from "crypto";
 import { getSession, commitSession } from "../../session.server";
-import { oauthAuthorizationUrl, oauthClientId, oauthRedirectUri, oauthScopes } from "~/server/db_config";
+import { oauthAuthorizationUrl, oauthClientId, oauthRedirectUri, oauthScopes, passwordSignIn } from "~/server/db_config";
 import { boardIdFromReturnTo, recordEvent, type EventName } from "~/server/event_model";
 import { CLAIM_REMINDER_REF, KEEP_REF } from "~/config/growth_refs";
 
@@ -24,6 +24,11 @@ export async function loader({ request }: { request: Request }) {
       boardId: boardIdFromReturnTo(returnTo),
       userId: session.get("userId") ?? null,
     });
+  }
+
+  // Built-in accounts have their own sign-in page (ADR-0029).
+  if (passwordSignIn) {
+    return redirect(`/auth/sign-in${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`);
   }
 
   const state = Buffer.from(JSON.stringify({

@@ -125,6 +125,7 @@ export default function Header({ user, isAdmin, teams, unassignedCount, isSubscr
         <AccountHub
           user={user}
           hideLogout={hosting.hideLogout}
+          passwordSignIn={hosting.passwordSignIn}
           buttonClassName={night ? NIGHT_ACCOUNT_BUTTON : undefined}
         />
       </nav>
@@ -172,7 +173,7 @@ export default function Header({ user, isAdmin, teams, unassignedCount, isSubscr
           }`}
         role="menu"
       >
-        <AccountHub user={user} hideLogout={hosting.hideLogout} closeMenu={closeMenu} />
+        <AccountHub user={user} hideLogout={hosting.hideLogout} passwordSignIn={hosting.passwordSignIn} closeMenu={closeMenu} />
         {user && (
           <>
             <Sidebar isAdmin={isAdmin} teams={teams} unassignedCount={unassignedCount} isSubscribed={isSubscribed} onNavigate={closeMenu} />

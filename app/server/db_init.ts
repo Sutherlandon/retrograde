@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
-import { schemaPool } from "./db_config.js";
+import { adminEmail, adminPassword, schemaPool, selfHosted } from "./db_config.js";
+import { createLocalAccountsTable, ensureFirstAdmin, waitForOtherInstances } from "./local_accounts_schema.js";
 
 // A connection dropped in transit — typically Neon waking a suspended compute
 // while a cold serverless instance opens its first connection — succeeds on a
@@ -107,6 +108,7 @@ export async function initializeDatabase() {
 async function createSchema(client: PoolClient): Promise<void> {
   // Begin transaction
   await client.query("BEGIN");
+  if (selfHosted) await waitForOtherInstances(client);
 
   console.log("Creating tables...");
 
@@ -584,6 +586,16 @@ async function createSchema(client: PoolClient): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_events_name_created ON events(name, created_at);
     CREATE INDEX IF NOT EXISTS idx_events_action_created ON events(action_id, created_at);
   `);
+
+  // 35 Built-in accounts, on a self-hosted instance only (ADR-0029). The table
+  //    exists there even with an identity provider, so switching needs no step.
+  if (selfHosted) {
+    await createLocalAccountsTable(client);
+    if (adminEmail && adminPassword) {
+      const outcome = await ensureFirstAdmin(client, { email: adminEmail, password: adminPassword });
+      console.log(`First administrator ${adminEmail}: ${outcome}`);
+    }
+  }
 
   console.log("Done");
   console.log("Inserting dev data...");

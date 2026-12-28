@@ -376,9 +376,8 @@ describe("hosting configuration from the environment", () => {
 
     await expect(import("./db_config")).rejects.toThrow("exit");
     expect(errorSpy).toHaveBeenCalledTimes(1);
-    expect(errorSpy.mock.calls[0][0]).toContain("SITE_LOGO_DARK_URL");
-    expect(errorSpy.mock.calls[0][0]).toContain("SITE_LOGO_ALT");
-    expect(errorSpy.mock.calls[0][0]).not.toContain("SITE_LOGO_LIGHT_URL,");
+    // The dark image is optional (ADR-0029).
+    expect(errorSpy.mock.calls[0][0]).toContain("missing SITE_LOGO_ALT)");
     expect(exitSpy).toHaveBeenCalledWith(1);
   });
 

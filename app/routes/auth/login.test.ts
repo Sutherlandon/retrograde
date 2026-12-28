@@ -10,7 +10,11 @@ vi.mock("~/server/event_model", async (importOriginal) => ({
 const seed = vi.hoisted(() => ({ userId: undefined as string | undefined }));
 
 // OAuth settings are read and validated once in db_config.ts (CLAUDE.md rule 5).
+const mode = vi.hoisted(() => ({ passwordSignIn: false }));
 vi.mock("~/server/db_config", () => ({
+  get passwordSignIn() {
+    return mode.passwordSignIn;
+  },
   oauthRedirectUri: "http://localhost:3000/auth/callback",
   oauthClientId: "test-client-id",
   oauthScopes: "openid profile email",
@@ -67,6 +71,17 @@ describe("GET /auth/login", () => {
 
     const res = await loader({ request }) as unknown as Response;
     expect(res.headers.get("Set-Cookie")).toBe("session-cookie-value");
+  });
+});
+
+describe("GET /auth/login with built-in accounts (ADR-0029)", () => {
+  it("sends people to the sign-in page, and back to where they were going", async () => {
+    mode.passwordSignIn = true;
+    const { loader } = await import("./login");
+    const request = new Request("http://localhost:3000/auth/login?returnTo=%2Fapp%2Fboard%2F1%3Fa%3Db");
+    const res = (await loader({ request })) as unknown as Response;
+    mode.passwordSignIn = false;
+    expect(res.headers.get("Location")).toBe("/auth/sign-in?returnTo=%2Fapp%2Fboard%2F1%3Fa%3Db");
   });
 });
 

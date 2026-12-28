@@ -19,7 +19,15 @@ vi.mock("~/server/db_config", () => ({
   siteAdminIds: [SITE_ADMIN_EXT_ID],
   oauthUsernameField: "preferred_username",
   selfHosted: false,
+  adminEmail: null,
+  get passwordSignIn() {
+    return mode.passwordSignIn;
+  },
 }));
+
+const mode = vi.hoisted(() => ({ passwordSignIn: false }));
+const mockListAccounts = vi.fn(async () => [{ userId: "u-9", email: "a@example.com", username: "a", invited: false }]);
+vi.mock("~/server/local_accounts", () => ({ listAccounts: () => mockListAccounts() }));
 
 vi.mock("~/server/db_init", () => ({}));
 
@@ -111,6 +119,21 @@ describe("admin dashboard loader — granted admin", () => {
       grantedAdmins: [],
     });
     expect(mockListGranted).not.toHaveBeenCalled();
+  });
+});
+
+describe("admin dashboard loader — built-in accounts (ADR-0029)", () => {
+  it("lists the people who can sign in for a site admin, and for nobody else", async () => {
+    mode.passwordSignIn = true;
+    const { loader } = await import("./admin.dashboard");
+    const load = () => loader({ request: new Request("http://localhost:3000/app/admin/dashboard") });
+    loginAs("admin-1", SITE_ADMIN_EXT_ID);
+    expect((await load()).people).toEqual({ accounts: await mockListAccounts(), currentUserId: "admin-1" });
+
+    loginAs("user-2", "granted-only");
+    mockIsGrantedAdmin.mockResolvedValueOnce(true);
+    expect((await load()).people).toBeUndefined();
+    mode.passwordSignIn = false;
   });
 });
 

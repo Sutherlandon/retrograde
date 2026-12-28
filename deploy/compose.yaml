@@ -1,0 +1,61 @@
+# Runs Retrograde, and a PostgreSQL to try it with. Everything you change is in
+# .env beside this file; see INSTALL.md.
+name: retrograde
+
+services:
+  retrograde:
+    image: retrograde:${RETROGRADE_VERSION:?create .env first, see INSTALL.md}
+    restart: unless-stopped
+    # "raw" reads .env the way docker run --env-file does: no quotes, no $ expansion.
+    env_file:
+      - path: .env
+        format: raw
+    # Only this machine can reach the port, which is what an HTTPS proxy on the
+    # same machine needs. Set BIND_ADDRESS=0.0.0.0 for a proxy somewhere else.
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-3000}:${PORT:-3000}"
+    volumes:
+      - ./branding:/branding:ro
+      - ./certs:/certs:ro
+      - database-tls:/database-tls:ro
+    depends_on:
+      database:
+        condition: service_healthy
+        required: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Started only while .env has COMPOSE_PROFILES=bundled-database.
+  database:
+    image: postgres:17
+    profiles: [bundled-database]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: retrograde
+      POSTGRES_DB: retrograde
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes:
+      - database-data:/var/lib/postgresql/data
+      - database-tls:/tls
+    # Retrograde only connects over verified TLS, so the first start makes a
+    # certificate, which the app container trusts through the shared volume.
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if [ ! -f /tls/server.crt ]; then
+          openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=database \
+            -addext subjectAltName=DNS:database -keyout /tls/server.key -out /tls/server.crt
+        fi
+        chown postgres /tls/server.key && chmod 600 /tls/server.key && chmod 644 /tls/server.crt
+        exec docker-entrypoint.sh postgres -c ssl=on \
+          -c ssl_cert_file=/tls/server.crt -c ssl_key_file=/tls/server.key
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "retrograde"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  database-data:
+  database-tls:

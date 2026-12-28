@@ -1,31 +1,14 @@
 // app/routes/app/admin.admins.ts
 // Resource route for managing granted admin users.
-// Only site admins (those listed in SITE_ADMIN_IDS) may call these actions.
+// Only site admins (those the environment names, site_admin.ts) may call these actions.
 
-import { requireRegisteredUser } from "~/hooks/useAuth";
-import { pool, siteAdminIds } from "~/server/db_config";
 import {
   addGrantedAdmin,
   findRegisteredUserByUsername,
   removeGrantedAdmin,
 } from "~/server/admin_model";
+import { requireSiteAdmin } from "~/server/require_site_admin";
 import { logMetric } from "~/server/logger";
-
-async function requireSiteAdmin(request: Request) {
-  const user = await requireRegisteredUser(request);
-
-  const userRow = await pool.query(
-    "SELECT external_id FROM users WHERE id = $1",
-    [user.id]
-  );
-  const externalId: string | undefined = userRow.rows[0]?.external_id;
-
-  if (!externalId || !siteAdminIds.includes(externalId)) {
-    throw new Response("Forbidden", { status: 403 });
-  }
-
-  return { ...user, externalId };
-}
 
 export async function action({ request }: { request: Request }) {
   const admin = await requireSiteAdmin(request);

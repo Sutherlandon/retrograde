@@ -13,11 +13,13 @@ interface AccountHubProps {
   /** HIDE_LOGOUT (ADR-0017): an SSO deployment that signs users straight back
    *  in hides logout, since the button would only bounce them. */
   hideLogout: boolean;
+  /** Offers a password change, where Retrograde keeps the accounts (ADR-0029). */
+  passwordSignIn?: boolean;
   /** Restyles the account button for a page with its own palette. */
   buttonClassName?: string;
 }
 
-export default function AccountHub({ user, closeMenu, hideLogout, buttonClassName }: AccountHubProps) {
+export default function AccountHub({ user, closeMenu, hideLogout, passwordSignIn, buttonClassName }: AccountHubProps) {
   const [open, setOpen] = useState(false);
   const [hotkeysOpen, setHotkeysOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -131,6 +133,17 @@ export default function AccountHub({ user, closeMenu, hideLogout, buttonClassNam
             icon={<KeyboardIcon size="sm" />}
             className="w-full justify-start"
           />
+
+          {passwordSignIn && user && (
+            <Button
+              as="a"
+              href="/auth/change-password"
+              variant="text"
+              text="Change password"
+              icon={<UserIcon size="sm" />}
+              className="w-full justify-start"
+            />
+          )}
 
           {/* Log Out */}
           {!hideLogout &&

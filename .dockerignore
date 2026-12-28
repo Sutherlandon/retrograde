@@ -1,6 +1,11 @@
+.git
+.claude
 .react-router
 build
+dist
 node_modules
+docs
 README.md
 .env
 .env.*
+*.env

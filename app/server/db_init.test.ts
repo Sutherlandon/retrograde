@@ -19,7 +19,21 @@ const schemaConnect = vi.hoisted(() => ({
   rollbackError: null as unknown,
   released: [] as unknown[],
 }));
+const deployment = vi.hoisted(() => ({
+  selfHosted: false,
+  adminEmail: null as string | null,
+  adminPassword: null as string | null,
+}));
 vi.mock("./db_config", () => ({
+  get selfHosted() {
+    return deployment.selfHosted;
+  },
+  get adminEmail() {
+    return deployment.adminEmail;
+  },
+  get adminPassword() {
+    return deployment.adminPassword;
+  },
   schemaPool: {
     connect: async () => {
       schemaConnect.calls += 1;
@@ -194,6 +208,22 @@ describe("initializeDatabase", () => {
 
     expect(schemaConnect.queries.at(-1)).toBe("COMMIT");
     expect(schemaConnect.released).toEqual([undefined]);
+  });
+
+  // ADR-0029: the hosted database never gets the built-in accounts table, and
+  // its build takes no lock.
+  it("adds nothing for built-in accounts on the hosted service", async () => {
+    await runInit();
+    expect(schemaConnect.queries.join("\n")).not.toMatch(/local_accounts|pg_advisory/);
+  });
+
+  it("makes several copies of a self-hosted instance take turns, before any other statement", async () => {
+    deployment.selfHosted = true;
+    await runInit();
+    deployment.selfHosted = false;
+    expect(schemaConnect.queries[0]).toBe("BEGIN");
+    expect(schemaConnect.queries[1]).toContain("pg_advisory_xact_lock");
+    expect(schemaConnect.queries.join("\n")).toContain("CREATE TABLE IF NOT EXISTS local_accounts");
   });
 
   // ADR-0026: one append-only events table, tagged with registry IDs, that

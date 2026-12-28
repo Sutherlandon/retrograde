@@ -1,20 +1,20 @@
 // app/session.server.test.ts
-// SESSION_SECRET and NODE_ENV are validated once in db_config.ts (CLAUDE.md
-// rule 5). The session cookie is signed with that secret and marked Secure in
-// production, where the app is served over HTTPS.
+// SESSION_SECRET and whether the cookie is Secure are settled once in
+// db_config.ts (CLAUDE.md rule 5). It is Secure in production, except on a
+// self-hosted instance opened at http://localhost (ADR-0029).
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const config = vi.hoisted(() => ({ isProduction: false }));
+const config = vi.hoisted(() => ({ secure: false }));
 vi.mock("~/server/db_config", () => ({
   sessionSecret: "test-session-secret",
-  get isProduction() {
-    return config.isProduction;
+  get sessionCookieSecure() {
+    return config.secure;
   },
 }));
 
 beforeEach(() => {
   vi.resetModules();
-  config.isProduction = false;
+  config.secure = false;
 });
 
 async function signedInCookie(): Promise<string> {
@@ -25,12 +25,12 @@ async function signedInCookie(): Promise<string> {
 }
 
 describe("session cookie", () => {
-  it("is marked Secure in production", async () => {
-    config.isProduction = true;
+  it("is marked Secure when the config says so", async () => {
+    config.secure = true;
     expect(await signedInCookie()).toMatch(/;\s*Secure/i);
   });
 
-  it("is not marked Secure in local development", async () => {
+  it("is not marked Secure otherwise", async () => {
     expect(await signedInCookie()).not.toMatch(/Secure/i);
   });
 
